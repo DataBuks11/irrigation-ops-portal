@@ -3,9 +3,21 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 export const CLOUD_NOT_CONFIGURED_MESSAGE =
   "Cloud Storage connection settings are not configured yet. Add your connection settings in .env.local to sync live records.";
 
+function getServerKey(): string {
+  const serviceKey = (
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_SECRET_KEY ||
+    ""
+  ).trim();
+  if (serviceKey && !serviceKey.includes("your-secret-key")) {
+    return serviceKey;
+  }
+  return (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "").trim();
+}
+
 export function isCloudStorageConfigured(): boolean {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() ?? "";
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ?? "";
+  const key = getServerKey() || (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ?? "");
   if (!url || !key) return false;
   if (url.includes("your-project-id") || key.includes("your-anon-key")) return false;
   return url.startsWith("http://") || url.startsWith("https://");
@@ -14,7 +26,8 @@ export function isCloudStorageConfigured(): boolean {
 export function getSupabaseServerClient(): SupabaseClient | null {
   if (!isCloudStorageConfigured()) return null;
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL!.trim();
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!.trim();
+  const key = getServerKey();
+  if (!key) return null;
 
   return createClient(url, key, {
     auth: {
@@ -27,13 +40,14 @@ export function getSupabaseServerClient(): SupabaseClient | null {
 let browserClient: SupabaseClient | null = null;
 
 export function getSupabaseBrowserClient(): SupabaseClient | null {
-  if (!isCloudStorageConfigured()) return null;
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() ?? "";
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim() ?? "";
+  if (!url || !anonKey) return null;
+  if (url.includes("your-project-id") || anonKey.includes("your-anon-key")) return null;
+  if (!url.startsWith("http://") && !url.startsWith("https://")) return null;
+
   if (browserClient) return browserClient;
-
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL!.trim();
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!.trim();
-
-  browserClient = createClient(url, key);
+  browserClient = createClient(url, anonKey);
   return browserClient;
 }
 

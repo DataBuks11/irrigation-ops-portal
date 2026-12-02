@@ -184,7 +184,7 @@ export function IrrigationPortalApp() {
     const supabase = getSupabaseBrowserClient();
     const refreshInterval = setInterval(() => {
       void fetchAllCloudData(true);
-    }, 25000);
+    }, 10000);
 
     if (!supabase) {
       return () => clearInterval(refreshInterval);
