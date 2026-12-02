@@ -18,6 +18,7 @@ import { getSupabaseBrowserClient } from "@/lib/supabase";
 import { exportIrrigationWorkbook } from "@/lib/excelExport";
 import { formatTimeOnly, sanitizeAssistantText } from "@/lib/formatters";
 import { PortalHeader } from "@/components/PortalHeader";
+import { BotanicalBanner } from "@/components/BotanicalBanner";
 import { SmartAssistantPanel } from "@/components/SmartAssistantPanel";
 import { LiveLogbookPanel } from "@/components/LiveLogbookPanel";
 import { AdminControlPanel } from "@/components/AdminControlPanel";
@@ -179,7 +180,6 @@ export function IrrigationPortalApp() {
     };
   }, [fetchAllCloudData]);
 
-  // Live multi-user concurrency sync via Realtime (when configured) + gentle 25s interval
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
     const refreshInterval = setInterval(() => {
@@ -329,7 +329,6 @@ export function IrrigationPortalApp() {
         timestamp: formatTimeOnly(new Date().toISOString()),
       };
 
-      // Check if an active unsaved Confirmation Card is waiting for "Yes / Save it"
       const pendingConfirmation = [...messages]
         .reverse()
         .find(
@@ -563,7 +562,7 @@ export function IrrigationPortalApp() {
   };
 
   return (
-    <div className="min-h-screen bg-paper text-ink">
+    <div id="top" className="intro-stage flex min-h-screen flex-col bg-white">
       <PortalHeader
         activeView={activeView}
         onViewChange={setActiveView}
@@ -572,17 +571,19 @@ export function IrrigationPortalApp() {
         isExporting={isExporting}
       />
 
-      <main className="mx-auto max-w-[1440px] px-4 py-4 sm:px-6 sm:py-5">
+      <main className="mx-auto w-full max-w-[1440px] flex-1 px-3 py-4 sm:px-6 sm:py-5">
+        <BotanicalBanner activeView={activeView} />
+
         {activeView === "operator" ? (
           <>
             {/* Mobile Sub-View Switcher (Operator Workspace) */}
-            <div className="mb-3 grid grid-cols-2 gap-1 rounded-xl border border-hairline bg-surface p-1 lg:hidden">
+            <div className="mb-3 grid grid-cols-2 gap-1 rounded-full border border-hairline bg-paper p-1 lg:hidden">
               <button
                 type="button"
                 onClick={() => setMobileOperatorTab("assistant")}
-                className={`inline-flex items-center justify-center gap-2 rounded-lg py-2 text-xs font-semibold transition-colors ${
+                className={`inline-flex items-center justify-center gap-2 rounded-full py-2 text-xs font-semibold transition-colors ${
                   mobileOperatorTab === "assistant"
-                    ? "bg-olive text-white"
+                    ? "bg-pill text-[#2c3a10] shadow-xs"
                     : "text-slate-muted hover:text-ink"
                 }`}
               >
@@ -593,9 +594,9 @@ export function IrrigationPortalApp() {
               <button
                 type="button"
                 onClick={() => setMobileOperatorTab("logbook")}
-                className={`inline-flex items-center justify-center gap-2 rounded-lg py-2 text-xs font-semibold transition-colors ${
+                className={`inline-flex items-center justify-center gap-2 rounded-full py-2 text-xs font-semibold transition-colors ${
                   mobileOperatorTab === "logbook"
-                    ? "bg-olive text-white"
+                    ? "bg-pill text-[#2c3a10] shadow-xs"
                     : "text-slate-muted hover:text-ink"
                 }`}
               >
@@ -603,11 +604,11 @@ export function IrrigationPortalApp() {
                 <span>Live Logbook</span>
                 <span
                   className={`rounded-full px-1.5 py-0.2 font-mono text-[10px] ${
-                    mobileOperatorTab === "logbook"
-                      ? "bg-white/20 text-white"
-                      : highlightedIds.length > 0
+                    highlightedIds.length > 0
                       ? "bg-terracotta text-white"
-                      : "bg-paper text-slate-muted"
+                      : mobileOperatorTab === "logbook"
+                      ? "bg-lime/75 text-[#151a08]"
+                      : "bg-surface text-slate-muted"
                   }`}
                 >
                   {logs.length}
@@ -674,6 +675,73 @@ export function IrrigationPortalApp() {
           />
         )}
       </main>
+
+      {/* Signature Lime Footer */}
+      <footer className="mt-8 bg-lime px-[4vw] pb-6 pt-8 text-[#1d240c]">
+        <div className="mx-auto grid max-w-[1440px] grid-cols-1 items-center justify-items-center gap-5 md:grid-cols-[1fr_auto_1fr] md:justify-items-stretch">
+          <div className="flex items-center gap-3 md:justify-self-start">
+            <svg viewBox="0 0 80 80" className="h-12 w-12" aria-label="Irrigation Ops Portal">
+              <circle
+                cx="40"
+                cy="40"
+                r="37"
+                fill="none"
+                stroke="#111"
+                strokeWidth="2.4"
+              />
+              <circle cx="27" cy="50" r="5" fill="#111" />
+              <path
+                d="M33 53 43 31 56 53"
+                fill="none"
+                stroke="#111"
+                strokeWidth="9.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+            <div>
+              <p className="text-sm font-semibold tracking-[-0.02em] text-[#151a08]">
+                Irrigation Ops Portal
+              </p>
+              <p className="text-xs text-[#2a330f]">Voice &amp; Cloud Logbook</p>
+            </div>
+          </div>
+
+          <nav className="flex flex-wrap items-center justify-center gap-5 text-[13px] font-medium text-[#1d240c]">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveView("operator");
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+              className="hover:underline"
+            >
+              Operator Workspace
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveView("admin");
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+              className="hover:underline"
+            >
+              Admin Control
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleExportExcel()}
+              className="hover:underline"
+            >
+              Export Excel (.xlsx)
+            </button>
+          </nav>
+
+          <p className="text-[11px] font-medium text-[#2a330f] md:justify-self-end">
+            © 2026 Irrigation Ops Portal. All rights reserved.
+          </p>
+        </div>
+      </footer>
     </div>
   );
 }

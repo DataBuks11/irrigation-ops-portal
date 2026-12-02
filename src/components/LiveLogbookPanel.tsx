@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Image from "next/image";
 import {
   AlertCircle,
   CalendarCheck2,
@@ -17,6 +18,7 @@ import type {
   IrrigationLog,
   LogbookSubTab,
 } from "@/types/irrigation";
+import { PORTAL_ASSETS } from "@/lib/themeAssets";
 import {
   formatDisplayDate,
   formatTimestamp,
@@ -111,48 +113,58 @@ export function LiveLogbookPanel({
 
   return (
     <section className="flex flex-col gap-3.5">
-      {/* Top 4 Compact KPI Cards */}
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
-        <KpiCard
-          label="Entries Today"
-          value={String(kpis.entriesToday)}
-          subtext={formatDisplayDate(todayDate)}
-          icon={<CalendarCheck2 className="h-4 w-4 text-olive" />}
+      {/* Top 4 Notched Lime Ticket KPI Cards with Cherry-Blossom Tree Accent */}
+      <div className="relative overflow-hidden rounded-[22px] border border-hairline bg-surface p-3.5 shadow-[0_8px_30px_rgba(18,20,16,0.03)]">
+        <Image
+          src={PORTAL_ASSETS.TREE}
+          alt=""
+          width={340}
+          height={340}
+          aria-hidden="true"
+          className="pointer-events-none absolute left-1/2 -bottom-4 z-0 h-auto w-[230px] -translate-x-1/2 opacity-22 sm:w-[270px]"
         />
-        <KpiCard
-          label="Total Runtime (mins)"
-          value={String(kpis.totalRuntimeMins)}
-          subtext={`Today: ${kpis.todayRuntimeMins} mins`}
-          icon={<Clock className="h-4 w-4 text-olive" />}
-          mono
-        />
-        <KpiCard
-          label="Avg Pressure (bar)"
-          value={kpis.avgPressure}
-          subtext="Operating mean"
-          icon={<Gauge className="h-4 w-4 text-terracotta" />}
-          mono
-        />
-        <KpiCard
-          label="Total Cloud Records"
-          value={String(kpis.totalRecords)}
-          subtext="Live synced rows"
-          icon={<Layers className="h-4 w-4 text-olive" />}
-          mono
-        />
+
+        <div className="relative z-10 grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
+          <TicketKpiCard
+            label="Entries Today"
+            value={String(kpis.entriesToday)}
+            subtext={formatDisplayDate(todayDate)}
+            icon={<CalendarCheck2 className="h-3.5 w-3.5 text-[#2a3410]" />}
+          />
+          <TicketKpiCard
+            label="Total Runtime (mins)"
+            value={String(kpis.totalRuntimeMins)}
+            subtext={`Today: ${kpis.todayRuntimeMins} mins`}
+            icon={<Clock className="h-3.5 w-3.5 text-[#2a3410]" />}
+          />
+          <TicketKpiCard
+            label="Avg Pressure (bar)"
+            value={kpis.avgPressure}
+            subtext="Operating mean"
+            icon={<Gauge className="h-3.5 w-3.5 text-[#2a3410]" />}
+          />
+          <TicketKpiCard
+            label="Total Cloud Records"
+            value={String(kpis.totalRecords)}
+            subtext="Live synced rows"
+            icon={<Layers className="h-3.5 w-3.5 text-[#2a3410]" />}
+          />
+        </div>
+
+        <div className="ticket-shadow relative z-10 mx-auto -mt-1 h-2.5 w-[92%]" />
       </div>
 
       {/* Main Sheet Card */}
-      <div className="flex flex-col overflow-hidden rounded-2xl border border-hairline bg-surface shadow-xs lg:h-[calc(100vh-14.75rem)]">
+      <div className="flex flex-col overflow-hidden rounded-[22px] border border-hairline bg-surface shadow-[0_8px_30px_rgba(18,20,16,0.04)] lg:h-[526px]">
         {/* Sub-Tabs & Filters Bar */}
-        <div className="flex flex-col gap-3 border-b border-hairline bg-paper/70 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="inline-flex rounded-xl border border-hairline bg-surface p-1">
+        <div className="flex flex-col gap-3 border-b border-hairline bg-paper/80 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="inline-flex rounded-full border border-hairline bg-surface p-1">
             <button
               type="button"
               onClick={() => setSubTab("daily")}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                 subTab === "daily"
-                  ? "bg-olive text-white"
+                  ? "bg-pill text-[#2c3a10]"
                   : "text-slate-muted hover:text-ink"
               }`}
             >
@@ -161,7 +173,7 @@ export function LiveLogbookPanel({
               <span
                 className={`rounded-full px-1.5 py-0.2 font-mono text-[10px] ${
                   subTab === "daily"
-                    ? "bg-white/20 text-white"
+                    ? "bg-lime/70 text-[#151a08]"
                     : "bg-paper text-slate-muted"
                 }`}
               >
@@ -172,9 +184,9 @@ export function LiveLogbookPanel({
             <button
               type="button"
               onClick={() => setSubTab("history")}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                 subTab === "history"
-                  ? "bg-olive text-white"
+                  ? "bg-pill text-[#2c3a10]"
                   : "text-slate-muted hover:text-ink"
               }`}
             >
@@ -183,7 +195,7 @@ export function LiveLogbookPanel({
               <span
                 className={`rounded-full px-1.5 py-0.2 font-mono text-[10px] ${
                   subTab === "history"
-                    ? "bg-white/20 text-white"
+                    ? "bg-lime/70 text-[#151a08]"
                     : "bg-paper text-slate-muted"
                 }`}
               >
@@ -195,17 +207,17 @@ export function LiveLogbookPanel({
           {subTab === "daily" && (
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative min-w-0 flex-1 sm:w-48 sm:flex-initial">
-                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-muted" />
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-muted" />
                 <input
                   type="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search valve, operator..."
-                  className="h-9 w-full rounded-lg border border-hairline bg-surface pl-8 pr-3 text-xs text-ink placeholder:text-slate-muted/75 focus:border-olive focus:outline-none"
+                  className="h-9 w-full rounded-full border border-hairline bg-surface pl-8 pr-3 text-xs text-ink placeholder:text-slate-muted/75 focus:border-olive focus:outline-none"
                 />
               </div>
 
-              <label className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-hairline bg-surface px-2.5 text-xs text-ink">
+              <label className="inline-flex h-9 items-center gap-1.5 rounded-full border border-hairline bg-surface px-3 text-xs text-ink">
                 <Filter className="h-3.5 w-3.5 text-slate-muted" />
                 <span className="sr-only">Filter by sector</span>
                 <select
@@ -271,7 +283,7 @@ export function LiveLogbookPanel({
                         </th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-hairline/80">
+                    <tbody className="divide-y divide-hairline">
                       {filteredLogs.map((row) => {
                         const isHighlighted = highlightSet.has(row.id);
                         const flashClass = isHighlighted
@@ -287,7 +299,7 @@ export function LiveLogbookPanel({
                         return (
                           <tr
                             key={rowKey}
-                            className={`transition-colors hover:bg-paper/60 ${flashClass}`}
+                            className={`transition-colors hover:bg-paper/70 ${flashClass}`}
                           >
                             <td className="whitespace-nowrap px-3.5 py-2.5 font-mono text-[11px] text-slate-muted">
                               {row.log_date}
@@ -298,10 +310,10 @@ export function LiveLogbookPanel({
                             <td className="whitespace-nowrap px-3.5 py-2.5 font-mono font-medium text-olive">
                               {row.valve_id}
                             </td>
-                            <td className="whitespace-nowrap px-3.5 py-2.5 text-right font-mono font-medium text-ink">
+                            <td className="whitespace-nowrap px-3.5 py-2.5 text-right font-mono font-medium tabular-nums text-ink">
                               {row.duration_mins} mins
                             </td>
-                            <td className="whitespace-nowrap px-3.5 py-2.5 text-right font-mono font-medium">
+                            <td className="whitespace-nowrap px-3.5 py-2.5 text-right font-mono font-medium tabular-nums">
                               <span
                                 className={
                                   highPressure
@@ -320,10 +332,10 @@ export function LiveLogbookPanel({
                             </td>
                             <td className="whitespace-nowrap px-3.5 py-2.5 text-center">
                               <span
-                                className={`inline-flex items-center rounded-md px-2 py-0.5 font-mono text-[10.5px] font-semibold ${
+                                className={`inline-flex items-center rounded-full px-2.5 py-0.5 font-mono text-[10.5px] font-semibold ${
                                   (row.revision ?? 1) > 1
                                     ? "bg-terracotta/12 text-terracotta"
-                                    : "bg-paper text-slate-muted border border-hairline"
+                                    : "bg-pill text-[#2c3a10]"
                                 }`}
                               >
                                 v{row.revision ?? 1}
@@ -354,7 +366,7 @@ export function LiveLogbookPanel({
                         <div className="flex items-start justify-between gap-2">
                           <div>
                             <div className="flex items-center gap-2">
-                              <span className="text-sm font-bold text-ink">
+                              <span className="text-sm font-semibold text-ink">
                                 {row.sector}
                               </span>
                               <span className="font-mono text-xs font-semibold text-olive">
@@ -368,22 +380,22 @@ export function LiveLogbookPanel({
                           </div>
 
                           <span
-                            className={`rounded-md px-2 py-0.5 font-mono text-[10.5px] font-semibold ${
+                            className={`rounded-full px-2.5 py-0.5 font-mono text-[10.5px] font-semibold ${
                               (row.revision ?? 1) > 1
                                 ? "bg-terracotta/12 text-terracotta"
-                                : "border border-hairline bg-paper text-slate-muted"
+                                : "bg-pill text-[#2c3a10]"
                             }`}
                           >
                             v{row.revision ?? 1}
                           </span>
                         </div>
 
-                        <div className="mt-2.5 grid grid-cols-2 gap-2 rounded-xl border border-hairline bg-paper/70 px-3 py-2">
+                        <div className="mt-2.5 grid grid-cols-2 gap-2 rounded-2xl border border-hairline bg-paper/75 px-3 py-2">
                           <div>
                             <span className="block text-[10px] uppercase tracking-wide text-slate-muted">
                               Duration
                             </span>
-                            <span className="font-mono text-xs font-semibold text-ink">
+                            <span className="font-mono text-xs font-semibold tabular-nums text-ink">
                               {row.duration_mins} mins
                             </span>
                           </div>
@@ -392,7 +404,7 @@ export function LiveLogbookPanel({
                               Pressure
                             </span>
                             <span
-                              className={`font-mono text-xs font-semibold ${
+                              className={`font-mono text-xs font-semibold tabular-nums ${
                                 Number(row.pressure_bar) > 6.0
                                   ? "text-terracotta"
                                   : "text-ink"
@@ -429,15 +441,15 @@ export function LiveLogbookPanel({
                 return (
                   <div
                     key={entry.id}
-                    className="flex flex-col gap-1.5 px-4 py-3 hover:bg-paper/45"
+                    className="flex flex-col gap-1.5 px-4 py-3 hover:bg-paper/60"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <span
-                          className={`rounded-md px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide ${
+                          className={`rounded-full px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide ${
                             isUpdate
                               ? "bg-terracotta/12 text-terracotta"
-                              : "bg-olive/10 text-olive"
+                              : "bg-pill text-[#2c3a10]"
                           }`}
                         >
                           {entry.action_type}
@@ -464,33 +476,31 @@ export function LiveLogbookPanel({
   );
 }
 
-interface KpiCardProps {
+interface TicketKpiCardProps {
   label: string;
   value: string;
   subtext: string;
   icon: React.ReactNode;
-  mono?: boolean;
 }
 
-function KpiCard({ label, value, subtext, icon, mono }: KpiCardProps) {
+function TicketKpiCard({ label, value, subtext, icon }: TicketKpiCardProps) {
   return (
-    <div className="rounded-xl border border-hairline bg-surface p-3 shadow-xs">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-medium text-slate-muted">{label}</span>
-        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-paper">
-          {icon}
+    <div className="ticket-card flex h-[120px] flex-col justify-between px-4 py-3.5 sm:h-[132px] sm:px-5 sm:py-4">
+      <div className="flex items-center justify-between gap-1.5">
+        <span className="text-[10.5px] font-medium leading-tight text-[#2a3410]">
+          {label}
         </span>
+        <span className="shrink-0 opacity-80">{icon}</span>
       </div>
-      <div
-        className={`mt-1.5 text-xl font-bold tracking-tight text-ink sm:text-2xl ${
-          mono ? "font-mono" : ""
-        }`}
-      >
-        {value}
+
+      <div>
+        <div className="text-[28px] font-semibold leading-none tracking-[-0.04em] tabular-nums text-[#151a08] sm:text-[34px]">
+          {value}
+        </div>
+        <p className="mt-1 truncate font-mono text-[10px] text-[#2a3410]/80">
+          {subtext}
+        </p>
       </div>
-      <p className="mt-0.5 truncate font-mono text-[10.5px] text-slate-muted">
-        {subtext}
-      </p>
     </div>
   );
 }

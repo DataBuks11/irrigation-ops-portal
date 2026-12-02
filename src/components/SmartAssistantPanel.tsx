@@ -281,15 +281,17 @@ export function SmartAssistantPanel({
       : [activeOperator || "Field Operator"];
 
   return (
-    <section className="flex h-[calc(100dvh-13.5rem)] min-h-[520px] flex-col overflow-hidden rounded-2xl border border-hairline bg-surface shadow-xs lg:h-[calc(100vh-8.25rem)]">
+    <section className="flex h-[calc(100dvh-14.5rem)] min-h-[540px] flex-col overflow-hidden rounded-[22px] border border-hairline bg-surface shadow-[0_8px_30px_rgba(18,20,16,0.04)] lg:h-[680px]">
       {/* Assistant Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-hairline bg-paper/70 px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-hairline bg-paper/80 px-4 py-3.5">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-olive/10 text-olive">
+          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-pill text-olive">
             <MessageSquare className="h-4 w-4" />
           </div>
           <div>
-            <h2 className="text-sm font-bold text-ink">Smart Assistant</h2>
+            <h2 className="text-sm font-semibold tracking-[-0.02em] text-ink">
+              Smart <em className="font-medium italic text-olive">Assistant</em>
+            </h2>
             <p className="text-[11px] text-slate-muted">
               Speak or type updates and sheet questions
             </p>
@@ -298,7 +300,7 @@ export function SmartAssistantPanel({
 
         <div className="flex flex-wrap items-center gap-2">
           {/* Active Operator Selector */}
-          <label className="inline-flex items-center gap-1.5 rounded-lg border border-hairline bg-surface px-2.5 py-1 text-[11px] font-medium text-ink">
+          <label className="inline-flex items-center gap-1.5 rounded-full border border-hairline bg-surface px-3 py-1 text-[11px] font-medium text-ink">
             <UserCheck className="h-3.5 w-3.5 text-olive" />
             <span className="sr-only">Active Operator</span>
             <select
@@ -319,17 +321,17 @@ export function SmartAssistantPanel({
 
           {/* Language Toggle */}
           <div
-            className="inline-flex items-center rounded-lg border border-hairline bg-surface p-0.5 text-[11px]"
+            className="inline-flex items-center rounded-full border border-hairline bg-surface p-0.5 text-[11px]"
             role="group"
             aria-label="Speech recognition language"
           >
-            <Languages className="ml-1.5 mr-1 h-3.5 w-3.5 text-slate-muted" />
+            <Languages className="ml-2 mr-1 h-3.5 w-3.5 text-slate-muted" />
             <button
               type="button"
               onClick={() => onLanguageChange("en-IN")}
-              className={`rounded-md px-2 py-1 font-semibold transition-colors ${
+              className={`rounded-full px-2.5 py-1 font-semibold transition-colors ${
                 language === "en-IN"
-                  ? "bg-olive text-white"
+                  ? "bg-pill text-[#2c3a10]"
                   : "text-slate-muted hover:text-ink"
               }`}
             >
@@ -338,9 +340,9 @@ export function SmartAssistantPanel({
             <button
               type="button"
               onClick={() => onLanguageChange("hi-IN")}
-              className={`rounded-md px-2 py-1 font-semibold transition-colors ${
+              className={`rounded-full px-2.5 py-1 font-semibold transition-colors ${
                 language === "hi-IN"
-                  ? "bg-olive text-white"
+                  ? "bg-pill text-[#2c3a10]"
                   : "text-slate-muted hover:text-ink"
               }`}
             >
@@ -353,7 +355,7 @@ export function SmartAssistantPanel({
       {/* Conversation Stream */}
       <div
         ref={scrollRef}
-        className="editorial-scroll flex-1 space-y-3.5 overflow-y-auto bg-paper/35 p-4"
+        className="editorial-scroll flex-1 space-y-3.5 overflow-y-auto bg-paper/45 p-4"
       >
         {messages.map((msg) => {
           const isUser = msg.role === "user";
@@ -373,16 +375,16 @@ export function SmartAssistantPanel({
               className={`flex flex-col ${isUser ? "items-end" : "items-start"}`}
             >
               <div
-                className={`max-w-[92%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed sm:max-w-[88%] ${
+                className={`max-w-[92%] rounded-[20px] px-4 py-3 text-sm leading-relaxed sm:max-w-[88%] ${
                   isUser
-                    ? "rounded-br-sm bg-olive text-white shadow-xs"
+                    ? "rounded-br-sm bg-olive text-[#f3f8e4] shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_2px_8px_rgba(77,106,16,0.22)]"
                     : isAnomaly
                     ? "rounded-bl-sm border border-terracotta/35 bg-surface text-ink shadow-xs"
                     : "rounded-bl-sm border border-hairline bg-surface text-ink shadow-xs"
                 }`}
               >
                 {isAnomaly && (
-                  <div className="mb-1.5 inline-flex items-center gap-1.5 rounded-full bg-terracotta/10 px-2.5 py-0.5 text-[11px] font-semibold text-terracotta">
+                  <div className="mb-2 inline-flex items-center gap-1.5 rounded-full bg-terracotta/12 px-2.5 py-0.5 text-[11px] font-semibold text-terracotta">
                     <AlertTriangle className="h-3.5 w-3.5" />
                     <span>Reading Anomaly Check</span>
                   </div>
@@ -396,7 +398,7 @@ export function SmartAssistantPanel({
                   <button
                     type="button"
                     onClick={() => onJumpToLogbook?.()}
-                    className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg border border-olive/20 bg-olive/5 px-2.5 py-1 text-[11px] font-semibold text-olive transition-colors hover:bg-olive/10"
+                    className="mt-2.5 inline-flex items-center gap-1.5 rounded-full bg-pill px-3 py-1 text-[11px] font-semibold text-[#2c3a10] transition-colors hover:bg-lime/55"
                   >
                     <Table2 className="h-3.5 w-3.5" />
                     <span>
@@ -407,7 +409,7 @@ export function SmartAssistantPanel({
                   </button>
                 )}
 
-                {/* Confirmation Card (Create or Before -> After Update) */}
+                {/* Confirmation Card */}
                 {isConfirmCard && payload.proposed_record && (
                   <ConfirmationCard
                     proposed={payload.proposed_record}
@@ -432,7 +434,7 @@ export function SmartAssistantPanel({
                 )}
               </div>
 
-              <span className="mt-1 px-1 font-mono text-[10px] text-slate-muted">
+              <span className="mt-1 px-1.5 font-mono text-[10px] text-slate-muted">
                 {isUser ? activeOperator : "Smart Assistant"} · {msg.timestamp}
               </span>
             </div>
@@ -441,7 +443,7 @@ export function SmartAssistantPanel({
 
         {isSending && (
           <div className="flex items-start">
-            <div className="inline-flex items-center gap-2 rounded-2xl rounded-bl-sm border border-hairline bg-surface px-3.5 py-2.5 text-xs font-medium text-slate-muted shadow-xs">
+            <div className="inline-flex items-center gap-2 rounded-full border border-hairline bg-surface px-4 py-2 text-xs font-medium text-slate-muted shadow-xs">
               <Loader2 className="h-3.5 w-3.5 animate-spin text-olive" />
               <span>Checking Live Cloud Logbook...</span>
             </div>
@@ -450,17 +452,17 @@ export function SmartAssistantPanel({
       </div>
 
       {/* Bottom Interactive Dock */}
-      <div className="border-t border-hairline bg-surface p-3 sm:p-3.5">
+      <div className="border-t border-hairline bg-surface p-3.5">
         {/* Listening Status Indicator */}
         {isListening && (
-          <div className="mb-2.5 flex items-center justify-between gap-2 rounded-xl border border-olive/30 bg-olive/5 px-3 py-2">
+          <div className="mb-2.5 flex items-center justify-between gap-2 rounded-[16px] bg-pill/75 px-3.5 py-2">
             <div className="flex min-w-0 items-center gap-2.5">
               <span className="relative flex h-2.5 w-2.5 shrink-0">
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-terracotta opacity-75" />
                 <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-terracotta" />
               </span>
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-olive">
+                <p className="text-xs font-semibold text-[#2c3a10]">
                   Listening ({language === "hi-IN" ? "Hindi-Hinglish" : "English (India)"})
                 </p>
                 <p className="truncate text-[11px] text-slate-muted">
@@ -474,7 +476,7 @@ export function SmartAssistantPanel({
 
         {/* Polite Voice Fallback Notice */}
         {voiceNotice && (
-          <div className="mb-2.5 flex items-start justify-between gap-2 rounded-xl border border-terracotta/30 bg-terracotta/5 px-3 py-2 text-xs text-terracotta">
+          <div className="mb-2.5 flex items-start justify-between gap-2 rounded-[16px] border border-terracotta/30 bg-terracotta/8 px-3.5 py-2 text-xs text-terracotta">
             <span>{voiceNotice}</span>
             <button
               type="button"
@@ -495,7 +497,7 @@ export function SmartAssistantPanel({
               type="button"
               disabled={isSending}
               onClick={() => void handleChipClick(chip)}
-              className="shrink-0 rounded-full border border-hairline bg-paper px-3 py-1.5 text-[11px] font-medium text-ink transition-colors hover:border-olive/40 hover:bg-olive/5 hover:text-olive disabled:opacity-50"
+              className="shrink-0 rounded-full border border-hairline bg-paper px-3 py-1.5 text-[11px] font-medium text-[#2c3a10] transition-colors hover:border-lime hover:bg-pill disabled:opacity-50"
             >
               {chip}
             </button>
@@ -516,16 +518,16 @@ export function SmartAssistantPanel({
                 ? "Tap to stop listening"
                 : "Tap to speak update"
             }
-            className={`relative flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border transition-all ${
+            className={`relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full transition-all ${
               isListening
-                ? "border-terracotta bg-terracotta text-white shadow-sm"
+                ? "bg-terracotta text-white shadow-sm"
                 : speechSupported
-                ? "border-olive/25 bg-olive text-white shadow-xs hover:bg-olive-dark"
-                : "border-hairline bg-paper text-slate-muted"
+                ? "bg-olive text-[#f3f8e4] shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_2px_6px_rgba(60,80,10,0.25)] hover:bg-olive-dark"
+                : "border border-hairline bg-paper text-slate-muted"
             } disabled:opacity-60`}
           >
             {isListening && (
-              <span className="absolute -inset-1 animate-ping rounded-xl border border-terracotta/50" />
+              <span className="absolute -inset-1 animate-ping rounded-full border border-terracotta/50" />
             )}
             {isListening ? (
               <Square className="h-4 w-4 fill-current" />
@@ -539,16 +541,16 @@ export function SmartAssistantPanel({
             type="text"
             value={inputValue}
             onChange={(e) => setInputValue(e.target.value)}
-            placeholder="Type update or question..."
+            placeholder="Speak or type update (e.g., Sector A Valve 2 ran 40 mins)..."
             disabled={isSending}
-            className="h-12 min-w-0 flex-1 rounded-xl border border-hairline bg-paper px-3.5 text-sm text-ink placeholder:text-slate-muted/75 focus:border-olive focus:bg-surface focus:outline-none disabled:opacity-60"
+            className="h-12 min-w-0 flex-1 rounded-full border border-hairline bg-paper px-4 text-sm text-ink placeholder:text-slate-muted/75 focus:border-olive focus:bg-surface focus:outline-none disabled:opacity-60"
           />
 
           <button
             type="submit"
             disabled={isSending || !inputValue.trim()}
             aria-label="Send message"
-            className="inline-flex h-12 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-olive px-4 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-olive-dark disabled:cursor-not-allowed disabled:opacity-45 sm:text-sm"
+            className="botanical-btn h-12! px-5! text-xs! sm:text-sm!"
           >
             <Send className="h-4 w-4" />
             <span className="hidden sm:inline">Send</span>
@@ -591,12 +593,14 @@ function ConfirmationCard({
       afterVal: unknown,
       unit = ""
     ) => {
-      const bStr = beforeVal !== null && beforeVal !== undefined && String(beforeVal) !== ""
-        ? `${beforeVal}${unit}`
-        : "-";
-      const aStr = afterVal !== null && afterVal !== undefined && String(afterVal) !== ""
-        ? `${afterVal}${unit}`
-        : "-";
+      const bStr =
+        beforeVal !== null && beforeVal !== undefined && String(beforeVal) !== ""
+          ? `${beforeVal}${unit}`
+          : "-";
+      const aStr =
+        afterVal !== null && afterVal !== undefined && String(afterVal) !== ""
+          ? `${afterVal}${unit}`
+          : "-";
       if (String(beforeVal ?? "") !== String(afterVal ?? "")) {
         diffRows.push({ label, before: bStr, after: aStr });
       }
@@ -612,13 +616,13 @@ function ConfirmationCard({
   }
 
   return (
-    <div className="mt-3 rounded-xl border border-hairline bg-paper p-3 text-xs text-ink">
+    <div className="mt-3 rounded-[18px] border border-hairline bg-paper p-3.5 text-xs text-ink">
       <div className="mb-2.5 flex items-center justify-between gap-2">
         <span
           className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
             isUpdate
               ? "bg-terracotta/12 text-terracotta"
-              : "bg-olive/10 text-olive"
+              : "bg-pill text-[#2c3a10]"
           }`}
         >
           <ClipboardCheck className="h-3.5 w-3.5" />
@@ -631,7 +635,7 @@ function ConfirmationCard({
 
       {isUpdate && beforeRecord ? (
         <div className="space-y-2">
-          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-hairline bg-surface px-2.5 py-1.5 text-[11px]">
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-hairline bg-surface px-3 py-2 text-[11px]">
             <span className="font-semibold text-ink">{proposed.sector}</span>
             <span className="text-slate-muted">·</span>
             <span className="font-mono font-semibold text-olive">{proposed.valve_id}</span>
@@ -650,17 +654,17 @@ function ConfirmationCard({
               {diffRows.map((diff) => (
                 <div
                   key={diff.label}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-hairline bg-surface px-2.5 py-1.5"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-hairline bg-surface px-3 py-2"
                 >
                   <span className="text-[11px] font-medium text-slate-muted">
                     {diff.label}
                   </span>
                   <div className="flex items-center gap-1.5 font-mono text-[11px]">
-                    <span className="rounded bg-terracotta/10 px-1.5 py-0.5 text-terracotta line-through">
+                    <span className="rounded-full bg-terracotta/10 px-2 py-0.5 text-terracotta line-through">
                       {diff.before}
                     </span>
                     <ArrowRight className="h-3 w-3 text-slate-muted" />
-                    <span className="rounded bg-olive/10 px-1.5 py-0.5 font-semibold text-olive">
+                    <span className="rounded-full bg-pill px-2 py-0.5 font-semibold text-[#2c3a10]">
                       {diff.after}
                     </span>
                   </div>
@@ -674,39 +678,39 @@ function ConfirmationCard({
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-2 gap-2 rounded-lg border border-hairline bg-surface p-2.5">
+        <div className="grid grid-cols-2 gap-2.5 rounded-xl border border-hairline bg-surface p-3">
           <div>
-            <span className="block text-[10px] uppercase tracking-wide text-slate-muted">
+            <span className="block text-[10px] font-medium uppercase tracking-wide text-slate-muted">
               Sector
             </span>
             <span className="font-semibold text-ink">{proposed.sector ?? "-"}</span>
           </div>
           <div>
-            <span className="block text-[10px] uppercase tracking-wide text-slate-muted">
+            <span className="block text-[10px] font-medium uppercase tracking-wide text-slate-muted">
               Valve
             </span>
-            <span className="font-mono font-semibold text-ink">
+            <span className="font-mono font-semibold text-olive">
               {proposed.valve_id ?? "-"}
             </span>
           </div>
           <div>
-            <span className="block text-[10px] uppercase tracking-wide text-slate-muted">
+            <span className="block text-[10px] font-medium uppercase tracking-wide text-slate-muted">
               Duration
             </span>
-            <span className="font-mono font-semibold text-olive">
+            <span className="font-mono font-semibold text-ink">
               {proposed.duration_mins ?? "-"} mins
             </span>
           </div>
           <div>
-            <span className="block text-[10px] uppercase tracking-wide text-slate-muted">
+            <span className="block text-[10px] font-medium uppercase tracking-wide text-slate-muted">
               Pressure
             </span>
-            <span className="font-mono font-semibold text-olive">
+            <span className="font-mono font-semibold text-ink">
               {proposed.pressure_bar ?? "-"} bar
             </span>
           </div>
           <div>
-            <span className="block text-[10px] uppercase tracking-wide text-slate-muted">
+            <span className="block text-[10px] font-medium uppercase tracking-wide text-slate-muted">
               Operator
             </span>
             <span className="font-medium text-ink">
@@ -714,7 +718,7 @@ function ConfirmationCard({
             </span>
           </div>
           <div>
-            <span className="block text-[10px] uppercase tracking-wide text-slate-muted">
+            <span className="block text-[10px] font-medium uppercase tracking-wide text-slate-muted">
               Notes
             </span>
             <span className="truncate font-medium text-ink">
@@ -726,12 +730,12 @@ function ConfirmationCard({
 
       {/* Action Footer */}
       {isSaved ? (
-        <div className="mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-olive/25 bg-olive/10 px-3 py-2 text-xs font-semibold text-olive">
-          <CheckCircle2 className="h-4 w-4" />
+        <div className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-lime/45 px-3 py-2 text-xs font-semibold text-[#151a08]">
+          <CheckCircle2 className="h-4 w-4 text-olive" />
           <span>{savedStatusText || "Saved to Cloud Storage"}</span>
         </div>
       ) : isDismissed ? (
-        <div className="mt-2.5 rounded-lg border border-hairline bg-surface px-3 py-1.5 text-center text-[11px] font-medium text-slate-muted">
+        <div className="mt-3 rounded-full border border-hairline bg-surface px-3 py-1.5 text-center text-[11px] font-medium text-slate-muted">
           Draft paused for adjustments
         </div>
       ) : (
@@ -740,7 +744,7 @@ function ConfirmationCard({
             type="button"
             disabled={isSaving}
             onClick={onConfirm}
-            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-olive px-3 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-olive-dark disabled:opacity-60"
+            className="botanical-btn flex-1 text-xs!"
           >
             {isSaving ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -753,7 +757,7 @@ function ConfirmationCard({
             type="button"
             disabled={isSaving}
             onClick={onMakeChange}
-            className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-hairline bg-surface px-3 py-2 text-xs font-semibold text-ink transition-colors hover:border-terracotta/40 hover:text-terracotta disabled:opacity-60"
+            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-full border border-hairline bg-surface px-4 text-xs font-semibold text-ink transition-colors hover:border-terracotta/40 hover:text-terracotta disabled:opacity-60"
           >
             <Pencil className="h-3.5 w-3.5" />
             <span>Make a Change</span>

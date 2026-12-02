@@ -1,16 +1,35 @@
 @import "tailwindcss";
 
-@theme inline {
-  --color-paper: #F7F6F2;
-  --color-surface: #FFFFFF;
-  --color-hairline: #E5E2D9;
-  --color-olive: #1D4D3C;
-  --color-olive-dark: #15392C;
-  --color-terracotta: #B35A38;
-  --color-ink: #1E2421;
-  --color-slate-muted: #5E6A64;
+:root {
+  --ink: #121410;
+  --olive: #4d6a10;
+  --olive-hover: #5a7c14;
+  --green: #6f9a0c;
+  --lime: #b4cd52;
+  --pill: #e7efcf;
+  --line: #eef0ea;
+  --bg: #ffffff;
+  --canvas: #e9eee0;
+  --terracotta: #b84a27;
+  --slate-muted: #555c4b;
+  --radius: 22px;
+}
 
-  --font-sans: var(--font-plus-jakarta), ui-sans-serif, system-ui, -apple-system, sans-serif;
+@theme inline {
+  --color-paper: #f6f8f1;
+  --color-canvas: #e9eee0;
+  --color-surface: #ffffff;
+  --color-hairline: #eef0ea;
+  --color-olive: #4d6a10;
+  --color-olive-dark: #5a7c14;
+  --color-green: #6f9a0c;
+  --color-lime: #b4cd52;
+  --color-pill: #e7efcf;
+  --color-terracotta: #b84a27;
+  --color-ink: #121410;
+  --color-slate-muted: #555c4b;
+
+  --font-sans: var(--font-inter-tight), system-ui, -apple-system, sans-serif;
   --font-mono: var(--font-ibm-plex-mono), ui-monospace, SFMono-Regular, monospace;
 }
 
@@ -18,22 +37,182 @@
   box-sizing: border-box;
 }
 
-html,
+html {
+  background: var(--canvas);
+  scroll-behavior: smooth;
+}
+
 body {
-  background-color: #F7F6F2;
-  color: #1E2421;
+  font-family: var(--font-sans);
+  color: var(--ink);
+  background: transparent;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
 }
 
-@keyframes flashOlive {
+/* Shared Design System Primitives */
+.botanical-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 500;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: var(--pill);
+  color: #2c3a10;
+  letter-spacing: 0.01em;
+}
+
+.botanical-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: var(--olive);
+  color: #f3f8e4;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.25),
+    0 2px 6px rgba(60, 80, 10, 0.25);
+  transition: transform 0.3s ease, background-color 0.3s ease;
+}
+
+.botanical-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  background: var(--olive-hover);
+}
+
+.botanical-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Ticket-Notched Lime KPI Cards */
+.ticket-card {
+  position: relative;
+  border-radius: var(--radius);
+  background: var(--lime);
+  -webkit-mask:
+    radial-gradient(circle 14px at 0 55%, #0000 97%, #000) left / 51% 100% no-repeat,
+    radial-gradient(circle 14px at 100% 55%, #0000 97%, #000) right / 51% 100% no-repeat;
+  mask:
+    radial-gradient(circle 14px at 0 55%, #0000 97%, #000) left / 51% 100% no-repeat,
+    radial-gradient(circle 14px at 100% 55%, #0000 97%, #000) right / 51% 100% no-repeat;
+}
+
+.ticket-shadow {
+  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.09), transparent);
+  border-radius: 50%;
+}
+
+/* Frosted Glass Squares & Grid Squares */
+.glass-sq {
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.2);
+  border: 1px solid rgba(255, 255, 255, 0.58);
+  -webkit-backdrop-filter: blur(10px) saturate(1.2);
+  backdrop-filter: blur(10px) saturate(1.2);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+
+.grid-sq {
+  border: 1px solid #edf0e8;
+  border-radius: 10px;
+  pointer-events: none;
+}
+
+/* Cloud & Petal Animations */
+@keyframes driftA {
+  to {
+    transform: translateX(26px) translateY(4px);
+  }
+}
+
+@keyframes driftB {
+  to {
+    transform: translateX(-30px) translateY(6px);
+  }
+}
+
+@keyframes petalFall {
   0% {
-    background-color: rgba(29, 77, 60, 0.24);
+    transform: translate(0, -16px) rotate(0deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.85;
+  }
+  85% {
+    opacity: 0.8;
+  }
+  100% {
+    transform: translate(var(--dx, 32px), 340px) rotate(540deg);
+    opacity: 0;
+  }
+}
+
+@keyframes gridPulse {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 0.9;
+  }
+}
+
+@keyframes introZoom {
+  0% {
+    transform: scale(0.96);
+    border-radius: 28px;
+  }
+  100% {
+    transform: scale(1);
+    border-radius: 0;
+  }
+}
+
+.drift-a {
+  animation: driftA 14s ease-in-out infinite alternate;
+}
+
+.drift-b {
+  animation: driftB 17s ease-in-out infinite alternate;
+}
+
+.petal {
+  position: absolute;
+  top: -16px;
+  width: 10px;
+  height: 8px;
+  border-radius: 80% 0 80% 0;
+  background: #f6c4d6;
+  opacity: 0.85;
+  animation: petalFall linear infinite;
+}
+
+.intro-stage {
+  animation: introZoom 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* 4-second live log highlight flashes */
+@keyframes flashLime {
+  0% {
+    background-color: rgba(180, 205, 82, 0.42);
   }
   25% {
-    background-color: rgba(29, 77, 60, 0.16);
+    background-color: rgba(180, 205, 82, 0.28);
   }
   75% {
-    background-color: rgba(29, 77, 60, 0.1);
+    background-color: rgba(180, 205, 82, 0.16);
   }
   100% {
     background-color: transparent;
@@ -42,13 +221,13 @@ body {
 
 @keyframes flashTerracotta {
   0% {
-    background-color: rgba(179, 90, 56, 0.24);
+    background-color: rgba(184, 74, 39, 0.24);
   }
   25% {
-    background-color: rgba(179, 90, 56, 0.16);
+    background-color: rgba(184, 74, 39, 0.16);
   }
   75% {
-    background-color: rgba(179, 90, 56, 0.1);
+    background-color: rgba(184, 74, 39, 0.1);
   }
   100% {
     background-color: transparent;
@@ -56,11 +235,20 @@ body {
 }
 
 .row-flash-olive {
-  animation: flashOlive 4s ease-out forwards;
+  animation: flashLime 4s ease-out forwards;
 }
 
 .row-flash-terracotta {
   animation: flashTerracotta 4s ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drift-a,
+  .drift-b,
+  .petal,
+  .intro-stage {
+    animation: none !important;
+  }
 }
 
 /* Subtle editorial scrollbars */
@@ -74,10 +262,10 @@ body {
 }
 
 .editorial-scroll::-webkit-scrollbar-thumb {
-  background: #D8D3C6;
+  background: #d5dcc7;
   border-radius: 9999px;
 }
 
 .editorial-scroll::-webkit-scrollbar-thumb:hover {
-  background: #B9B2A2;
+  background: #b6c2a0;
 }

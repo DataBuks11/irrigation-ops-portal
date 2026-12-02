@@ -37,23 +37,23 @@ export function WhatsAppPreviewModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-ink/45 p-4 backdrop-blur-[2px] sm:items-center"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-ink/45 p-4 backdrop-blur-[3px] sm:items-center"
       role="dialog"
       aria-modal="true"
       aria-labelledby="whatsapp-modal-title"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg overflow-hidden rounded-2xl border border-hairline bg-surface shadow-xl"
+        className="w-full max-w-lg overflow-hidden rounded-[26px] border border-hairline bg-surface shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-hairline bg-paper px-5 py-4">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-olive text-white">
+            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-olive text-[#f3f8e4]">
               <MessageCircle className="h-4 w-4" />
             </div>
             <div>
-              <h3 id="whatsapp-modal-title" className="text-sm font-bold text-ink">
+              <h3 id="whatsapp-modal-title" className="text-sm font-semibold text-ink">
                 WhatsApp Alert Preview
               </h3>
               <p className="text-xs text-slate-muted">
@@ -66,19 +66,19 @@ export function WhatsAppPreviewModal({
             type="button"
             onClick={onClose}
             aria-label="Close preview"
-            className="rounded-lg p-1.5 text-slate-muted transition-colors hover:bg-hairline/50 hover:text-ink"
+            className="rounded-full p-1.5 text-slate-muted transition-colors hover:bg-hairline/70 hover:text-ink"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         <div className="space-y-4 p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-hairline bg-paper/70 px-3.5 py-2.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-full bg-pill/80 px-4 py-2 text-xs">
             <div>
               <span className="text-slate-muted">Recipient: </span>
-              <span className="font-semibold text-ink">{reminder.assigned_to}</span>
+              <span className="font-semibold text-[#2c3a10]">{reminder.assigned_to}</span>
             </div>
-            <div className="font-mono text-ink">{reminder.phone}</div>
+            <div className="font-mono font-medium text-[#2c3a10]">{reminder.phone}</div>
           </div>
 
           <div>
@@ -89,7 +89,7 @@ export function WhatsAppPreviewModal({
               <button
                 type="button"
                 onClick={() => void handleCopy()}
-                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold text-olive hover:bg-olive/8"
+                className="inline-flex items-center gap-1 rounded-full bg-pill px-2.5 py-1 text-[11px] font-semibold text-[#2c3a10] hover:bg-lime/55"
               >
                 {copied ? (
                   <>
@@ -104,7 +104,7 @@ export function WhatsAppPreviewModal({
                 )}
               </button>
             </div>
-            <pre className="whitespace-pre-wrap rounded-xl border border-hairline bg-paper p-3.5 font-mono text-xs leading-relaxed text-ink">
+            <pre className="whitespace-pre-wrap rounded-[18px] border border-hairline bg-paper p-4 font-mono text-xs leading-relaxed text-ink">
               {message}
             </pre>
           </div>
@@ -113,7 +113,7 @@ export function WhatsAppPreviewModal({
             <button
               type="button"
               onClick={onClose}
-              className="inline-flex h-10 items-center justify-center rounded-xl border border-hairline bg-surface px-4 text-xs font-semibold text-ink transition-colors hover:bg-paper"
+              className="inline-flex h-10 items-center justify-center rounded-full border border-hairline bg-surface px-4 text-xs font-semibold text-ink transition-colors hover:bg-paper"
             >
               Close
             </button>
@@ -121,7 +121,7 @@ export function WhatsAppPreviewModal({
               href={waHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-olive px-4 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-olive-dark"
+              className="botanical-btn h-10! px-5! text-xs!"
             >
               <span>Open in WhatsApp</span>
               <ExternalLink className="h-3.5 w-3.5" />
