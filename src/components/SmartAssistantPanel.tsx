@@ -415,10 +415,7 @@ export function SmartAssistantPanel({
           };
 
           if (res.status === 503) {
-            // Cloud transcription not configured on this environment: offer browser speech or typing
-            setVoiceNotice(
-              "Cloud voice transcription is not active here. Switching to standard browser speech or typing."
-            );
+            startBrowserSpeechFallback();
             return;
           }
 
@@ -828,11 +825,18 @@ export function SmartAssistantPanel({
                   </span>
                 </p>
                 <p className="truncate text-[11px] text-slate-muted">
-                  {interimTranscript || "Speak clearly, then tap the stop button to send..."}
+                  {interimTranscript || "Speak clearly, then tap Stop & Send..."}
                 </p>
               </div>
             </div>
-            <Volume2 className="h-4 w-4 shrink-0 animate-pulse text-olive" />
+            <button
+              type="button"
+              onClick={stopListening}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-terracotta px-3 py-1 text-[11px] font-semibold text-white shadow-2xs hover:opacity-95"
+            >
+              <Volume2 className="h-3.5 w-3.5 animate-pulse" />
+              <span>Stop &amp; Send</span>
+            </button>
           </div>
         )}
 
