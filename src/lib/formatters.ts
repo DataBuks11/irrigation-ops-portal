@@ -84,6 +84,8 @@ const DISALLOWED_TERMS_REPLACEMENTS: Array<[RegExp, string]> = [
   [/\bgemini\b/gi, "Smart Assistant"],
   [/\bopenai\b/gi, "Smart Assistant"],
   [/\bclaude\b/gi, "Smart Assistant"],
+  [/\bdeepseek\b/gi, "Smart Assistant"],
+  [/\btoken\s*harbor\b/gi, "Smart Assistant"],
   [/\bllms?\b/gi, "Smart Assistant"],
   [/\bapis?\b/gi, "service"],
 ];

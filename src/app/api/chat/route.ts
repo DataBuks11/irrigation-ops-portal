@@ -302,9 +302,151 @@ function normalizePayload(
   };
 }
 
+function formatConversationHistory(rawMessages: ChatMessage[]) {
+  const firstUserIdx = rawMessages.findIndex((m) => m.role === "user");
+  const relevantHistory = firstUserIdx >= 0 ? rawMessages.slice(firstUserIdx) : rawMessages;
+
+  const turns: Array<{ role: "user" | "assistant"; content: string }> = [];
+  for (const msg of relevantHistory) {
+    const role: "user" | "assistant" = msg.role === "assistant" ? "assistant" : "user";
+    const text =
+      msg.role === "assistant" && msg.structured
+        ? JSON.stringify({
+            reply: msg.content,
+            intent: msg.structured.intent,
+            proposed_record: msg.structured.proposed_record,
+            before_record: msg.structured.before_record,
+          })
+        : msg.content;
+
+    const last = turns[turns.length - 1];
+    if (last && last.role === role) {
+      last.content = `${last.content}\n${text}`;
+    } else {
+      turns.push({ role, content: text });
+    }
+  }
+  return turns;
+}
+
+async function callOpenAICompatibleAssistant(
+  apiKey: string,
+  baseUrl: string,
+  model: string,
+  systemPrompt: string,
+  turns: Array<{ role: "user" | "assistant"; content: string }>
+): Promise<{ ok: boolean; rawText: string }> {
+  const endpoint = `${baseUrl.replace(/\/+$/, "")}/chat/completions`;
+
+  const attempt = async (selectedModel: string) =>
+    fetch(endpoint, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: selectedModel,
+        temperature: 0.1,
+        response_format: { type: "json_object" },
+        messages: [{ role: "system", content: systemPrompt }, ...turns],
+      }),
+    });
+
+  let response = await attempt(model);
+  if (response.status === 402 && !model.endsWith(":free")) {
+    response = await attempt(`${model}:free`);
+  }
+
+  if (!response.ok) {
+    return { ok: false, rawText: "" };
+  }
+
+  const json = (await response.json()) as {
+    choices?: Array<{
+      message?: {
+        content?: string;
+      };
+    }>;
+  };
+
+  return {
+    ok: true,
+    rawText: json.choices?.[0]?.message?.content ?? "",
+  };
+}
+
+async function callGeminiFallbackAssistant(
+  apiKey: string,
+  systemPrompt: string,
+  turns: Array<{ role: "user" | "assistant"; content: string }>
+): Promise<{ ok: boolean; rawText: string }> {
+  const contents = turns.map((turn) => ({
+    role: turn.role === "assistant" ? ("model" as const) : ("user" as const),
+    parts: [{ text: turn.content }],
+  }));
+
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
+    apiKey
+  )}`;
+
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      systemInstruction: {
+        parts: [{ text: systemPrompt }],
+      },
+      contents,
+      generationConfig: {
+        responseMimeType: "application/json",
+        temperature: 0.1,
+      },
+    }),
+  });
+
+  if (!response.ok) {
+    return { ok: false, rawText: "" };
+  }
+
+  const json = (await response.json()) as {
+    candidates?: Array<{
+      content?: {
+        parts?: Array<{ text?: string }>;
+      };
+    }>;
+  };
+
+  return {
+    ok: true,
+    rawText: json.candidates?.[0]?.content?.parts?.[0]?.text ?? "",
+  };
+}
+
 export async function POST(request: Request) {
-  const geminiApiKey = process.env.GEMINI_API_KEY?.trim() ?? "";
-  if (!geminiApiKey || geminiApiKey.includes("your-gemini-api-key")) {
+  const llmApiKey = (
+    process.env.LLM_API_KEY ||
+    process.env.DEEPSEEK_API_KEY ||
+    ""
+  ).trim();
+  const geminiApiKey = (process.env.GEMINI_API_KEY || "").trim();
+
+  const effectiveGatewayKey =
+    llmApiKey && !llmApiKey.includes("your-llm-api-key")
+      ? llmApiKey
+      : geminiApiKey.startsWith("thk_live_")
+      ? geminiApiKey
+      : "";
+
+  const effectiveGeminiKey =
+    !effectiveGatewayKey &&
+    geminiApiKey &&
+    !geminiApiKey.includes("your-gemini-api-key") &&
+    !geminiApiKey.startsWith("thk_live_")
+      ? geminiApiKey
+      : "";
+
+  if (!effectiveGatewayKey && !effectiveGeminiKey) {
     return NextResponse.json(
       {
         error:
@@ -350,7 +492,7 @@ export async function POST(request: Request) {
     const systemPrompt = `You are the "Smart Assistant" inside Irrigation Ops Portal, helping field operators and farm supervisors log daily irrigation runs, edit existing log entries, and answer questions from live records in Cloud Storage.
 
 STRICT NON-DISCLOSURE & STYLE RULES:
-1. NEVER mention "Supabase", "Vercel", "Gemini", "OpenAI", "Claude", "LLM", "API", "PostgreSQL", "SQL", or any technical/vendor/developer name. Refer to the storage layer strictly as "Cloud Storage".
+1. NEVER mention "Supabase", "Vercel", "Gemini", "OpenAI", "Claude", "LLM", "API", "PostgreSQL", "SQL", "DeepSeek", "Token Harbor", or any technical/vendor/developer name. Refer to the storage layer strictly as "Cloud Storage".
 2. NEVER use emojis anywhere in your response.
 3. Speak in concise, warm, plain business English (even when the user speaks in Hindi or Hinglish, understand their Hindi/Hinglish numbers, sectors, valves, and units effortlessly, and reply clearly in plain English).
 4. Active Operator currently signed in: "${activeOperator}"
@@ -403,51 +545,19 @@ OPERATING RULES:
    For analytical or status questions (e.g., "How long did Sector B run today?", "How many valves ran in Sector A?", "Show Sector C pressure"), calculate exact sums/counts/averages strictly from the live records above, set "intent": "ANSWER_QUERY", "proposed_record": null, "before_record": null, and include the UUIDs of every matching row in "highlighted_log_ids".
    If a query asks about "today", match log_date === "${todayDate}". If today has 0 matching runs, clearly state 0 mins for today (and optionally mention the most recent matching historical run if one exists, highlighting any relevant rows only if directly referenced).`;
 
-    // Build alternating user / model history starting from first user message
-    const firstUserIdx = rawMessages.findIndex((m) => m.role === "user");
-    const relevantHistory = firstUserIdx >= 0 ? rawMessages.slice(firstUserIdx) : rawMessages;
+    const turns = formatConversationHistory(rawMessages);
 
-    const contents: Array<{ role: "user" | "model"; parts: Array<{ text: string }> }> = [];
-    for (const msg of relevantHistory) {
-      const role: "user" | "model" = msg.role === "assistant" ? "model" : "user";
-      const text =
-        msg.role === "assistant" && msg.structured
-          ? JSON.stringify({
-              reply: msg.content,
-              intent: msg.structured.intent,
-              proposed_record: msg.structured.proposed_record,
-              before_record: msg.structured.before_record,
-            })
-          : msg.content;
+    const modelResult = effectiveGatewayKey
+      ? await callOpenAICompatibleAssistant(
+          effectiveGatewayKey,
+          (process.env.LLM_BASE_URL || "https://tokenharbor.ai/v1").trim(),
+          (process.env.LLM_MODEL || "deepseek-v4.1-flash:free").trim(),
+          systemPrompt,
+          turns
+        )
+      : await callGeminiFallbackAssistant(effectiveGeminiKey, systemPrompt, turns);
 
-      const last = contents[contents.length - 1];
-      if (last && last.role === role) {
-        last.parts[0].text = `${last.parts[0].text}\n${text}`;
-      } else {
-        contents.push({ role, parts: [{ text }] });
-      }
-    }
-
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
-      geminiApiKey
-    )}`;
-
-    const aiResponse = await fetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [{ text: systemPrompt }],
-        },
-        contents,
-        generationConfig: {
-          responseMimeType: "application/json",
-          temperature: 0.1,
-        },
-      }),
-    });
-
-    if (!aiResponse.ok) {
+    if (!modelResult.ok) {
       return NextResponse.json(
         {
           error:
@@ -457,16 +567,7 @@ OPERATING RULES:
       );
     }
 
-    const aiJson = (await aiResponse.json()) as {
-      candidates?: Array<{
-        content?: {
-          parts?: Array<{ text?: string }>;
-        };
-      }>;
-    };
-
-    const rawText = aiJson.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
-    const parsed = extractJsonObject(rawText);
+    const parsed = extractJsonObject(modelResult.rawText);
 
     if (!parsed) {
       return NextResponse.json({
