@@ -6,6 +6,7 @@ import type {
   AssistantLanguage,
   AssistantResponsePayload,
   AuditTrailEntry,
+  ChatAttachment,
   ChatMessage,
   CloudStatus,
   IrrigationLog,
@@ -318,15 +319,16 @@ export function IrrigationPortalApp() {
   }, []);
 
   const handleSendMessage = useCallback(
-    async (text: string) => {
+    async (text: string, attachments: ChatAttachment[] = []) => {
       const trimmed = text.trim();
-      if (!trimmed || isSendingChat) return;
+      if ((!trimmed && attachments.length === 0) || isSendingChat) return;
 
       const userMessage: ChatMessage = {
         id: `user-${Date.now()}`,
         role: "user",
         content: trimmed,
         timestamp: formatTimeOnly(new Date().toISOString()),
+        attachments: attachments.length > 0 ? attachments : undefined,
       };
 
       const pendingConfirmation = [...messages]
@@ -342,7 +344,11 @@ export function IrrigationPortalApp() {
             m.structured.proposed_record
         );
 
-      if (pendingConfirmation && isAffirmativeConfirmation(trimmed)) {
+      if (
+        pendingConfirmation &&
+        attachments.length === 0 &&
+        isAffirmativeConfirmation(trimmed)
+      ) {
         setMessages((prev) => [...prev, userMessage]);
         await handleConfirmSave(
           pendingConfirmation.id,
@@ -356,12 +362,25 @@ export function IrrigationPortalApp() {
       setMessages(nextHistory);
       setIsSendingChat(true);
 
+      // Keep heavy image payloads only on the latest turn to stay fast & compact
+      const payloadMessages = nextHistory.slice(-14).map((msg, idx, arr) => {
+        if (idx === arr.length - 1 || !msg.attachments?.length) return msg;
+        return {
+          ...msg,
+          attachments: msg.attachments.map((att) => ({
+            ...att,
+            previewUrl: undefined,
+            imageDataUrl: undefined,
+          })),
+        };
+      });
+
       try {
         const response = await fetch("/api/chat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            messages: nextHistory.slice(-14),
+            messages: payloadMessages,
             activeOperator,
             language,
           }),

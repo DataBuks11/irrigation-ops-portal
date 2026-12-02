@@ -1,16 +1,20 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import Image from "next/image";
 import {
   AlertTriangle,
   ArrowRight,
   Check,
   CheckCircle2,
   ClipboardCheck,
+  FileSpreadsheet,
+  FileText,
   Languages,
   Loader2,
   MessageSquare,
   Mic,
+  Paperclip,
   Pencil,
   Send,
   Square,
@@ -21,10 +25,12 @@ import {
 } from "lucide-react";
 import type {
   AssistantLanguage,
+  ChatAttachment,
   ChatMessage,
   ProposedRecord,
   TeamMember,
 } from "@/types/irrigation";
+import { formatFileSize, parseUploadedFile } from "@/lib/attachmentParser";
 import { formatDisplayDate } from "@/lib/formatters";
 
 interface BrowserSpeechRecognitionAlternative {
@@ -92,7 +98,7 @@ interface SmartAssistantPanelProps {
   teamMembers: TeamMember[];
   language: AssistantLanguage;
   onLanguageChange: (lang: AssistantLanguage) => void;
-  onSendMessage: (text: string) => Promise<void>;
+  onSendMessage: (text: string, attachments?: ChatAttachment[]) => Promise<void>;
   onConfirmSave: (messageId: string, record: ProposedRecord, isUpdate: boolean) => Promise<void>;
   onRequestEdit: (messageId: string) => void;
   onJumpToLogbook?: () => void;
@@ -121,6 +127,10 @@ export function SmartAssistantPanel({
   onJumpToLogbook,
 }: SmartAssistantPanelProps) {
   const [inputValue, setInputValue] = useState("");
+  const [pendingAttachments, setPendingAttachments] = useState<ChatAttachment[]>([]);
+  const [isParsingUpload, setIsParsingUpload] = useState(false);
+  const [isDraggingFile, setIsDraggingFile] = useState(false);
+
   const [isListening, setIsListening] = useState(false);
   const [interimTranscript, setInterimTranscript] = useState("");
   const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
@@ -137,6 +147,7 @@ export function SmartAssistantPanel({
   const finalTranscriptRef = useRef("");
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const onSendRef = useRef(onSendMessage);
 
   useEffect(() => {
@@ -147,7 +158,7 @@ export function SmartAssistantPanel({
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
-  }, [messages, isSending, interimTranscript]);
+  }, [messages, isSending, interimTranscript, pendingAttachments.length]);
 
   useEffect(() => {
     return () => {
@@ -188,7 +199,7 @@ export function SmartAssistantPanel({
     if (!RecognitionCtor) {
       setSpeechBlockedFallback(true);
       setVoiceNotice(
-        "Voice input is not supported in this browser. Please type your irrigation update below."
+        "Voice input is not supported in this browser. Please type or upload your irrigation update below."
       );
       inputRef.current?.focus();
       return;
@@ -260,12 +271,78 @@ export function SmartAssistantPanel({
     }
   };
 
+  const handleFilesSelected = async (files: FileList | File[]) => {
+    const fileArray = Array.from(files).slice(0, 3);
+    if (fileArray.length === 0) return;
+
+    setVoiceNotice(null);
+    setIsParsingUpload(true);
+    try {
+      const parsed: ChatAttachment[] = [];
+      for (const file of fileArray) {
+        const attachment = await parseUploadedFile(file);
+        parsed.push(attachment);
+      }
+      setPendingAttachments((prev) => [...prev, ...parsed].slice(0, 3));
+      inputRef.current?.focus();
+    } catch (err) {
+      setVoiceNotice(
+        err instanceof Error
+          ? err.message
+          : "Could not read the selected file. Please try another image or sheet."
+      );
+    } finally {
+      setIsParsingUpload(false);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
+    }
+  };
+
+  const handleRemoveAttachment = (id: string) => {
+    setPendingAttachments((prev) => prev.filter((item) => item.id !== id));
+  };
+
+  const handlePaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    const files: File[] = [];
+    for (let i = 0; i < items.length; i += 1) {
+      const item = items[i];
+      if (item.kind === "file") {
+        const f = item.getAsFile();
+        if (f) files.push(f);
+      }
+    }
+    if (files.length > 0) {
+      e.preventDefault();
+      void handleFilesSelected(files);
+    }
+  };
+
+  const handleDrop = (e: React.DragEvent<HTMLElement>) => {
+    e.preventDefault();
+    setIsDraggingFile(false);
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      void handleFilesSelected(e.dataTransfer.files);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = inputValue.trim();
-    if (!trimmed || isSending) return;
+    if ((!trimmed && pendingAttachments.length === 0) || isSending || isParsingUpload) {
+      return;
+    }
+
+    const outgoingText =
+      trimmed ||
+      "Please read the attached file and extract or summarize the irrigation log details.";
+    const outgoingAttachments = pendingAttachments;
+
     setInputValue("");
-    await onSendMessage(trimmed);
+    setPendingAttachments([]);
+    await onSendMessage(outgoingText, outgoingAttachments);
   };
 
   const handleChipClick = async (chipText: string) => {
@@ -281,7 +358,32 @@ export function SmartAssistantPanel({
       : [activeOperator || "Field Operator"];
 
   return (
-    <section className="flex h-[calc(100dvh-14.5rem)] min-h-[540px] flex-col overflow-hidden rounded-[22px] border border-hairline bg-surface shadow-[0_8px_30px_rgba(18,20,16,0.04)] lg:h-[680px]">
+    <section
+      onDragOver={(e) => {
+        e.preventDefault();
+        setIsDraggingFile(true);
+      }}
+      onDragLeave={() => setIsDraggingFile(false)}
+      onDrop={handleDrop}
+      className={`relative flex h-[calc(100dvh-14.5rem)] min-h-[540px] flex-col overflow-hidden rounded-[22px] border bg-surface shadow-[0_8px_30px_rgba(18,20,16,0.04)] transition-colors lg:h-[680px] ${
+        isDraggingFile ? "border-olive ring-2 ring-lime/60" : "border-hairline"
+      }`}
+    >
+      {/* Drag-and-Drop Overlay */}
+      {isDraggingFile && (
+        <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-pill/85 backdrop-blur-xs">
+          <div className="rounded-[22px] border border-olive/30 bg-surface px-6 py-4 text-center shadow-lg">
+            <Paperclip className="mx-auto mb-1.5 h-6 w-6 text-olive" />
+            <p className="text-sm font-semibold text-ink">
+              Drop gauge photo or log spreadsheet here
+            </p>
+            <p className="text-xs text-slate-muted">
+              Supports JPG, PNG, WEBP, Excel (.xlsx), CSV, or TXT
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Assistant Header */}
       <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-hairline bg-paper/80 px-4 py-3.5">
         <div className="flex items-center gap-2.5">
@@ -293,7 +395,7 @@ export function SmartAssistantPanel({
               Smart <em className="font-medium italic text-olive">Assistant</em>
             </h2>
             <p className="text-[11px] text-slate-muted">
-              Speak or type updates and sheet questions
+              Voice, text, gauge photos &amp; sheet uploads
             </p>
           </div>
         </div>
@@ -390,6 +492,47 @@ export function SmartAssistantPanel({
                   </div>
                 )}
 
+                {/* User Message Attachments Preview */}
+                {msg.attachments && msg.attachments.length > 0 && (
+                  <div className="mb-2 flex flex-wrap gap-2">
+                    {msg.attachments.map((att) =>
+                      att.kind === "image" && att.previewUrl ? (
+                        <div
+                          key={att.id}
+                          className="overflow-hidden rounded-xl border border-white/25 bg-black/10"
+                        >
+                          <Image
+                            src={att.previewUrl}
+                            alt={att.name}
+                            width={180}
+                            height={120}
+                            className="max-h-32 w-auto object-cover"
+                          />
+                          <div className="px-2 py-1 text-[10px] font-medium opacity-90">
+                            {att.name}
+                          </div>
+                        </div>
+                      ) : (
+                        <div
+                          key={att.id}
+                          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium ${
+                            isUser
+                              ? "bg-white/15 text-[#f3f8e4]"
+                              : "bg-pill text-[#2c3a10]"
+                          }`}
+                        >
+                          {att.kind === "spreadsheet" ? (
+                            <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" />
+                          ) : (
+                            <FileText className="h-3.5 w-3.5 shrink-0" />
+                          )}
+                          <span className="max-w-[160px] truncate">{att.name}</span>
+                        </div>
+                      )
+                    )}
+                  </div>
+                )}
+
                 <p className="whitespace-pre-wrap text-[13.5px] leading-relaxed">
                   {msg.content}
                 </p>
@@ -445,7 +588,7 @@ export function SmartAssistantPanel({
           <div className="flex items-start">
             <div className="inline-flex items-center gap-2 rounded-full border border-hairline bg-surface px-4 py-2 text-xs font-medium text-slate-muted shadow-xs">
               <Loader2 className="h-3.5 w-3.5 animate-spin text-olive" />
-              <span>Checking Live Cloud Logbook...</span>
+              <span>Analyzing request with Live Cloud Logbook...</span>
             </div>
           </div>
         )}
@@ -474,7 +617,7 @@ export function SmartAssistantPanel({
           </div>
         )}
 
-        {/* Polite Voice Fallback Notice */}
+        {/* Polite Voice / Upload Notice */}
         {voiceNotice && (
           <div className="mb-2.5 flex items-start justify-between gap-2 rounded-[16px] border border-terracotta/30 bg-terracotta/8 px-3.5 py-2 text-xs text-terracotta">
             <span>{voiceNotice}</span>
@@ -486,6 +629,54 @@ export function SmartAssistantPanel({
             >
               <X className="h-3.5 w-3.5" />
             </button>
+          </div>
+        )}
+
+        {/* Queued Attachment Preview Strip */}
+        {(pendingAttachments.length > 0 || isParsingUpload) && (
+          <div className="mb-2.5 flex flex-wrap items-center gap-2 rounded-[16px] border border-hairline bg-paper/80 p-2">
+            {isParsingUpload && (
+              <span className="inline-flex items-center gap-1.5 px-2 py-1 text-xs font-medium text-olive">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <span>Reading file...</span>
+              </span>
+            )}
+            {pendingAttachments.map((att) => (
+              <div
+                key={att.id}
+                className="flex items-center gap-2 rounded-xl border border-hairline bg-surface px-2.5 py-1.5 text-xs shadow-2xs"
+              >
+                {att.kind === "image" && att.previewUrl ? (
+                  <Image
+                    src={att.previewUrl}
+                    alt={att.name}
+                    width={32}
+                    height={32}
+                    className="h-8 w-8 rounded-lg object-cover"
+                  />
+                ) : att.kind === "spreadsheet" ? (
+                  <FileSpreadsheet className="h-4 w-4 shrink-0 text-olive" />
+                ) : (
+                  <FileText className="h-4 w-4 shrink-0 text-olive" />
+                )}
+                <div className="min-w-0">
+                  <p className="max-w-[140px] truncate font-semibold text-ink">
+                    {att.name}
+                  </p>
+                  <p className="font-mono text-[10px] text-slate-muted">
+                    {formatFileSize(att.sizeBytes)}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleRemoveAttachment(att.id)}
+                  aria-label={`Remove ${att.name}`}
+                  className="rounded-full p-1 text-slate-muted hover:bg-paper hover:text-terracotta"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ))}
           </div>
         )}
 
@@ -504,7 +695,21 @@ export function SmartAssistantPanel({
           ))}
         </div>
 
-        {/* Voice Mic Button + Text Input + Send */}
+        {/* Hidden File Input */}
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          accept="image/*,.xlsx,.xls,.csv,.tsv,.txt,.json,.md"
+          className="hidden"
+          onChange={(e) => {
+            if (e.target.files) {
+              void handleFilesSelected(e.target.files);
+            }
+          }}
+        />
+
+        {/* Voice Mic + Upload + Text Input + Send */}
         <form onSubmit={(e) => void handleSubmit(e)} className="flex items-center gap-2">
           <button
             type="button"
@@ -518,7 +723,7 @@ export function SmartAssistantPanel({
                 ? "Tap to stop listening"
                 : "Tap to speak update"
             }
-            className={`relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full transition-all ${
+            className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-all sm:h-12 sm:w-12 ${
               isListening
                 ? "bg-terracotta text-white shadow-sm"
                 : speechSupported
@@ -536,21 +741,41 @@ export function SmartAssistantPanel({
             )}
           </button>
 
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={isSending || isParsingUpload}
+            aria-label="Upload photo or file"
+            title="Upload gauge photo, log sheet (.xlsx/.csv), or text note"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-hairline bg-paper text-olive transition-colors hover:border-lime hover:bg-pill disabled:opacity-50 sm:h-12 sm:w-12"
+          >
+            {isParsingUpload ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Paperclip className="h-4 w-4" />
+            )}
+          </button>
+
           <input
             ref={inputRef}
             type="text"
             value={inputValue}
             onChange={(e) => setInputValue(e.target.value)}
-            placeholder="Speak or type update (e.g., Sector A Valve 2 ran 40 mins)..."
+            onPaste={handlePaste}
+            placeholder="Speak, upload photo/sheet, or type..."
             disabled={isSending}
-            className="h-12 min-w-0 flex-1 rounded-full border border-hairline bg-paper px-4 text-sm text-ink placeholder:text-slate-muted/75 focus:border-olive focus:bg-surface focus:outline-none disabled:opacity-60"
+            className="h-11 min-w-0 flex-1 rounded-full border border-hairline bg-paper px-4 text-sm text-ink placeholder:text-slate-muted/75 focus:border-olive focus:bg-surface focus:outline-none disabled:opacity-60 sm:h-12"
           />
 
           <button
             type="submit"
-            disabled={isSending || !inputValue.trim()}
+            disabled={
+              isSending ||
+              isParsingUpload ||
+              (!inputValue.trim() && pendingAttachments.length === 0)
+            }
             aria-label="Send message"
-            className="botanical-btn h-12! px-5! text-xs! sm:text-sm!"
+            className="botanical-btn h-11! px-4! text-xs! sm:h-12! sm:px-5! sm:text-sm!"
           >
             <Send className="h-4 w-4" />
             <span className="hidden sm:inline">Send</span>

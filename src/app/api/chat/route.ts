@@ -8,6 +8,7 @@ import { getTodayDateIST, sanitizeAssistantText } from "@/lib/formatters";
 import type {
   AssistantIntent,
   AssistantResponsePayload,
+  ChatAttachment,
   ChatMessage,
   IrrigationLog,
   ProposedRecord,
@@ -26,10 +27,22 @@ const VALID_INTENTS: AssistantIntent[] = [
   "ANOMALY_WARNING",
 ];
 
+const DEFAULT_GATEWAY_URL = "https://tokenharbor.ai/v1";
+const DEFAULT_DEEPSEEK_MODEL = "deepseek-v4.1-flash:free";
+
 interface IncomingChatRequest {
   messages?: ChatMessage[];
   activeOperator?: string;
   language?: string;
+}
+
+type OpenAIContentPart =
+  | { type: "text"; text: string }
+  | { type: "image_url"; image_url: { url: string } };
+
+interface OpenAIMessage {
+  role: "system" | "user" | "assistant";
+  content: string | OpenAIContentPart[];
 }
 
 function buildLiveSummary(logs: IrrigationLog[], todayDate: string) {
@@ -302,15 +315,34 @@ function normalizePayload(
   };
 }
 
-function formatConversationHistory(rawMessages: ChatMessage[]) {
+function buildAttachmentText(attachments: ChatAttachment[] | undefined): string {
+  if (!attachments || attachments.length === 0) return "";
+  const blocks: string[] = [];
+  for (const att of attachments) {
+    if (att.extractedText) {
+      blocks.push(`[Uploaded ${att.kind}: ${att.name}]\n${att.extractedText}`);
+    } else if (att.kind === "image") {
+      blocks.push(`[Uploaded image: ${att.name}]`);
+    }
+  }
+  return blocks.join("\n\n");
+}
+
+function formatOpenAIMessages(
+  rawMessages: ChatMessage[],
+  systemPrompt: string
+): OpenAIMessage[] {
   const firstUserIdx = rawMessages.findIndex((m) => m.role === "user");
   const relevantHistory = firstUserIdx >= 0 ? rawMessages.slice(firstUserIdx) : rawMessages;
 
-  const turns: Array<{ role: "user" | "assistant"; content: string }> = [];
-  for (const msg of relevantHistory) {
+  const formatted: OpenAIMessage[] = [{ role: "system", content: systemPrompt }];
+
+  for (let idx = 0; idx < relevantHistory.length; idx += 1) {
+    const msg = relevantHistory[idx];
     const role: "user" | "assistant" = msg.role === "assistant" ? "assistant" : "user";
-    const text =
-      msg.role === "assistant" && msg.structured
+
+    if (role === "assistant") {
+      const assistantText = msg.structured
         ? JSON.stringify({
             reply: msg.content,
             intent: msg.structured.intent,
@@ -319,22 +351,53 @@ function formatConversationHistory(rawMessages: ChatMessage[]) {
           })
         : msg.content;
 
-    const last = turns[turns.length - 1];
-    if (last && last.role === role) {
-      last.content = `${last.content}\n${text}`;
+      const prev = formatted[formatted.length - 1];
+      if (prev && prev.role === "assistant" && typeof prev.content === "string") {
+        prev.content = `${prev.content}\n${assistantText}`;
+      } else {
+        formatted.push({ role: "assistant", content: assistantText });
+      }
+      continue;
+    }
+
+    const attachmentText = buildAttachmentText(msg.attachments);
+    const combinedText = [msg.content, attachmentText].filter(Boolean).join("\n\n");
+    const imageAttachments = (msg.attachments ?? [])
+      .filter((a) => a.kind === "image" && Boolean(a.imageDataUrl))
+      .slice(0, 3);
+
+    if (imageAttachments.length > 0) {
+      const parts: OpenAIContentPart[] = [
+        {
+          type: "text",
+          text:
+            combinedText ||
+            "Please examine this uploaded image and extract any irrigation log details.",
+        },
+        ...imageAttachments.map((img) => ({
+          type: "image_url" as const,
+          image_url: { url: img.imageDataUrl! },
+        })),
+      ];
+      formatted.push({ role: "user", content: parts });
     } else {
-      turns.push({ role, content: text });
+      const prev = formatted[formatted.length - 1];
+      if (prev && prev.role === "user" && typeof prev.content === "string") {
+        prev.content = `${prev.content}\n${combinedText}`;
+      } else {
+        formatted.push({ role: "user", content: combinedText });
+      }
     }
   }
-  return turns;
+
+  return formatted;
 }
 
-async function callOpenAICompatibleAssistant(
+async function callDeepSeekV41Flash(
   apiKey: string,
   baseUrl: string,
   model: string,
-  systemPrompt: string,
-  turns: Array<{ role: "user" | "assistant"; content: string }>
+  messages: OpenAIMessage[]
 ): Promise<{ ok: boolean; rawText: string }> {
   const endpoint = `${baseUrl.replace(/\/+$/, "")}/chat/completions`;
 
@@ -349,7 +412,7 @@ async function callOpenAICompatibleAssistant(
         model: selectedModel,
         temperature: 0.1,
         response_format: { type: "json_object" },
-        messages: [{ role: "system", content: systemPrompt }, ...turns],
+        messages,
       }),
     });
 
@@ -379,12 +442,46 @@ async function callOpenAICompatibleAssistant(
 async function callGeminiFallbackAssistant(
   apiKey: string,
   systemPrompt: string,
-  turns: Array<{ role: "user" | "assistant"; content: string }>
+  rawMessages: ChatMessage[]
 ): Promise<{ ok: boolean; rawText: string }> {
-  const contents = turns.map((turn) => ({
-    role: turn.role === "assistant" ? ("model" as const) : ("user" as const),
-    parts: [{ text: turn.content }],
-  }));
+  const firstUserIdx = rawMessages.findIndex((m) => m.role === "user");
+  const relevantHistory = firstUserIdx >= 0 ? rawMessages.slice(firstUserIdx) : rawMessages;
+
+  const contents: Array<{
+    role: "user" | "model";
+    parts: Array<{ text?: string; inlineData?: { mimeType: string; data: string } }>;
+  }> = [];
+
+  for (const msg of relevantHistory) {
+    const role: "user" | "model" = msg.role === "assistant" ? "model" : "user";
+    const attachmentText = buildAttachmentText(msg.attachments);
+    const text =
+      msg.role === "assistant" && msg.structured
+        ? JSON.stringify({
+            reply: msg.content,
+            intent: msg.structured.intent,
+            proposed_record: msg.structured.proposed_record,
+            before_record: msg.structured.before_record,
+          })
+        : [msg.content, attachmentText].filter(Boolean).join("\n\n");
+
+    const parts: Array<{ text?: string; inlineData?: { mimeType: string; data: string } }> = [
+      { text },
+    ];
+
+    for (const att of msg.attachments ?? []) {
+      if (att.kind === "image" && att.imageDataUrl) {
+        const match = /^data:([^;]+);base64,(.+)$/.exec(att.imageDataUrl);
+        if (match) {
+          parts.push({
+            inlineData: { mimeType: match[1], data: match[2] },
+          });
+        }
+      }
+    }
+
+    contents.push({ role, parts });
+  }
 
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
     apiKey
@@ -469,7 +566,7 @@ export async function POST(request: Request) {
 
     if (rawMessages.length === 0) {
       return NextResponse.json(
-        { error: "Please enter or speak a message first." },
+        { error: "Please enter a message, speak, or attach a file first." },
         { status: 400 }
       );
     }
@@ -489,7 +586,7 @@ export async function POST(request: Request) {
     const todayDate = getTodayDateIST();
     const summary = buildLiveSummary(logs, todayDate);
 
-    const systemPrompt = `You are the "Smart Assistant" inside Irrigation Ops Portal, helping field operators and farm supervisors log daily irrigation runs, edit existing log entries, and answer questions from live records in Cloud Storage.
+    const systemPrompt = `You are the "Smart Assistant" inside Irrigation Ops Portal, helping field operators and farm supervisors log daily irrigation runs, edit existing log entries, extract data from uploaded field photos/spreadsheets, and answer questions from live records in Cloud Storage.
 
 STRICT NON-DISCLOSURE & STYLE RULES:
 1. NEVER mention "Supabase", "Vercel", "Gemini", "OpenAI", "Claude", "LLM", "API", "PostgreSQL", "SQL", "DeepSeek", "Token Harbor", or any technical/vendor/developer name. Refer to the storage layer strictly as "Cloud Storage".
@@ -525,37 +622,41 @@ Return ONLY valid JSON matching this exact structure:
 }
 
 OPERATING RULES:
-1. MISSING INFORMATION RULE (for new entries):
+1. UPLOADED IMAGES & FILES:
+   The operator may attach a photo (e.g., pressure gauge, valve timer, handwritten register, screenshot) or a spreadsheet/text file (.xlsx, .csv, .txt).
+   - CRITICAL GROUNDING RULE FOR IMAGES: Report ONLY numbers, labels, or text that are literally and clearly legible inside the image pixels. NEVER guess, infer, or invent readings from the filename or from prompt instructions. If an image has no readable text, dial numbers, or irrigation data (or is blank/solid color/blurry), set "intent": "ASK_CLARIFICATION", state clearly that no readable values were visible in the uploaded image, and ask the operator to share a clearer photo or provide the sector, valve, duration, and pressure.
+   - If a photo or single-row slip clearly shows sector, valve, duration, and pressure (and values are within normal bounds), prepare a "CONFIRM_CREATE" draft with those extracted values.
+   - If only partial details are clearly visible in an image (e.g., only a numeric gauge dial without sector or valve), mention ONLY the exact visible reading and set "intent": "ASK_CLARIFICATION" asking ONLY for the missing fields.
+   - If a spreadsheet or log document is uploaded for extraction, analysis, or comparison against Cloud Storage, parse accurately and return "CONFIRM_CREATE" (for a single new log entry) or "ANSWER_QUERY" (for multi-row summaries/comparisons, highlighting matching Cloud Storage rows if relevant).
+
+2. MISSING INFORMATION RULE (for new entries):
    A new log requires all 4 core values: sector (normalized like "Sector A", "Sector B", "Sector C"), valve_id (normalized like "Valve 1", "Valve 2"), duration_mins (positive number), and pressure_bar (positive number).
    Combine information across earlier turns in the conversation if the user is replying to a previous follow-up question.
    If any of those 4 fields is missing, set "intent": "ASK_CLARIFICATION", "proposed_record": null, "before_record": null, "highlighted_log_ids": [], and ask ONLY for the missing detail(s).
    Default log_date to "${todayDate}" and operator_name to "${activeOperator}" unless the operator explicitly specifies another date or operator.
 
-2. TYPO / ANOMALY GUARDRAIL:
+3. TYPO / ANOMALY GUARDRAIL:
    If pressure_bar > 6.0 OR duration_mins > 300 (unless the operator explicitly confirmed in the very latest message that the unusual reading is intentional after already seeing an anomaly warning), set "intent": "ANOMALY_WARNING", "proposed_record": null, and politely flag that the value looks unusually high (for example: "9.2 bar looks unusually high — did you mean 2.9 bar?").
 
-3. MANDATORY PRE-SAVE CONFIRMATION:
+4. MANDATORY PRE-SAVE CONFIRMATION:
    Whenever all fields for a new log are complete and valid, set "intent": "CONFIRM_CREATE".
    Whenever the operator wants to modify/edit an existing entry (e.g., "Change Sector B Valve 2 duration to 45 mins"), find the most recent matching row in the 50 live logs, set "intent": "CONFIRM_UPDATE", put that row's exact UUID in "proposed_record.log_id" and in "highlighted_log_ids", put the existing row object in "before_record", and put the updated fields in "proposed_record".
    If no matching entry exists to update, set "intent": "ASK_CLARIFICATION" and politely explain that no matching entry was found in Cloud Storage.
    For BOTH "CONFIRM_CREATE" and "CONFIRM_UPDATE", your "reply" MUST include the exact question:
    "${CONFIRMATION_QUESTION}"
 
-4. TWO-WAY SHEET Q&A:
+5. TWO-WAY SHEET Q&A:
    For analytical or status questions (e.g., "How long did Sector B run today?", "How many valves ran in Sector A?", "Show Sector C pressure"), calculate exact sums/counts/averages strictly from the live records above, set "intent": "ANSWER_QUERY", "proposed_record": null, "before_record": null, and include the UUIDs of every matching row in "highlighted_log_ids".
    If a query asks about "today", match log_date === "${todayDate}". If today has 0 matching runs, clearly state 0 mins for today (and optionally mention the most recent matching historical run if one exists, highlighting any relevant rows only if directly referenced).`;
 
-    const turns = formatConversationHistory(rawMessages);
-
     const modelResult = effectiveGatewayKey
-      ? await callOpenAICompatibleAssistant(
+      ? await callDeepSeekV41Flash(
           effectiveGatewayKey,
-          (process.env.LLM_BASE_URL || "https://tokenharbor.ai/v1").trim(),
-          (process.env.LLM_MODEL || "deepseek-v4.1-flash:free").trim(),
-          systemPrompt,
-          turns
+          (process.env.LLM_BASE_URL || DEFAULT_GATEWAY_URL).trim(),
+          (process.env.LLM_MODEL || DEFAULT_DEEPSEEK_MODEL).trim(),
+          formatOpenAIMessages(rawMessages, systemPrompt)
         )
-      : await callGeminiFallbackAssistant(effectiveGeminiKey, systemPrompt, turns);
+      : await callGeminiFallbackAssistant(effectiveGeminiKey, systemPrompt, rawMessages);
 
     if (!modelResult.ok) {
       return NextResponse.json(

@@ -77,11 +77,23 @@ export interface AssistantResponsePayload {
   before_record: Partial<IrrigationLog> | null;
 }
 
+export interface ChatAttachment {
+  id: string;
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+  kind: "image" | "spreadsheet" | "document";
+  previewUrl?: string;
+  imageDataUrl?: string;
+  extractedText?: string;
+}
+
 export interface ChatMessage {
   id: string;
   role: "user" | "assistant";
   content: string;
   timestamp: string;
+  attachments?: ChatAttachment[];
   structured?: AssistantResponsePayload | null;
   isSaved?: boolean;
   isSaving?: boolean;
