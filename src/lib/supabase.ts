@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 export const CLOUD_NOT_CONFIGURED_MESSAGE =
-  "Cloud Storage connection settings are not configured yet. Add your connection settings in .env.local to sync live records.";
+  "Cloud Storage connection settings are not configured for this environment yet. Please add your project connection settings to sync live records.";
 
 function getServerKey(): string {
   const serviceKey = (

@@ -105,12 +105,41 @@ interface SmartAssistantPanelProps {
 }
 
 const emptySubscribe = () => () => {};
-function getSpeechSupportSnapshot(): boolean {
+function getVoiceSupportSnapshot(): boolean {
   if (typeof window === "undefined") return true;
-  return Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+  const hasMediaRecorder =
+    typeof navigator !== "undefined" &&
+    Boolean(navigator.mediaDevices?.getUserMedia) &&
+    typeof MediaRecorder !== "undefined";
+  const hasBrowserSpeech = Boolean(
+    window.SpeechRecognition || window.webkitSpeechRecognition
+  );
+  return hasMediaRecorder || hasBrowserSpeech;
 }
-function getSpeechSupportServerSnapshot(): boolean {
+function getVoiceSupportServerSnapshot(): boolean {
   return true;
+}
+
+function getPreferredAudioMimeType(): string {
+  if (typeof MediaRecorder === "undefined") return "";
+  const candidates = [
+    "audio/webm;codecs=opus",
+    "audio/webm",
+    "audio/mp4",
+    "audio/ogg;codecs=opus",
+  ];
+  for (const mime of candidates) {
+    if (MediaRecorder.isTypeSupported(mime)) {
+      return mime;
+    }
+  }
+  return "";
+}
+
+function formatRecordingSeconds(sec: number): string {
+  const mins = Math.floor(sec / 60);
+  const rem = sec % 60;
+  return `${String(mins).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
 }
 
 export function SmartAssistantPanel({
@@ -132,36 +161,66 @@ export function SmartAssistantPanel({
   const [isDraggingFile, setIsDraggingFile] = useState(false);
 
   const [isListening, setIsListening] = useState(false);
+  const [isTranscribing, setIsTranscribing] = useState(false);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [interimTranscript, setInterimTranscript] = useState("");
   const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
   const [speechBlockedFallback, setSpeechBlockedFallback] = useState(false);
 
-  const browserHasSpeech = useSyncExternalStore(
+  const browserHasVoice = useSyncExternalStore(
     emptySubscribe,
-    getSpeechSupportSnapshot,
-    getSpeechSupportServerSnapshot
+    getVoiceSupportSnapshot,
+    getVoiceSupportServerSnapshot
   );
-  const speechSupported = browserHasSpeech && !speechBlockedFallback;
+  const voiceSupported = browserHasVoice && !speechBlockedFallback;
 
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const recordingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const autoStopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const finalTranscriptRef = useRef("");
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const onSendRef = useRef(onSendMessage);
+  const languageRef = useRef(language);
 
   useEffect(() => {
     onSendRef.current = onSendMessage;
   }, [onSendMessage]);
 
   useEffect(() => {
+    languageRef.current = language;
+  }, [language]);
+
+  useEffect(() => {
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
-  }, [messages, isSending, interimTranscript, pendingAttachments.length]);
+  }, [messages, isSending, isTranscribing, interimTranscript, pendingAttachments.length]);
+
+  const cleanupMediaRecorder = () => {
+    if (recordingTimerRef.current) {
+      clearInterval(recordingTimerRef.current);
+      recordingTimerRef.current = null;
+    }
+    if (autoStopTimerRef.current) {
+      clearTimeout(autoStopTimerRef.current);
+      autoStopTimerRef.current = null;
+    }
+    if (mediaStreamRef.current) {
+      for (const track of mediaStreamRef.current.getTracks()) {
+        track.stop();
+      }
+      mediaStreamRef.current = null;
+    }
+  };
 
   useEffect(() => {
     return () => {
+      cleanupMediaRecorder();
       if (recognitionRef.current) {
         try {
           recognitionRef.current.abort();
@@ -173,6 +232,13 @@ export function SmartAssistantPanel({
   }, []);
 
   const stopListening = () => {
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+      try {
+        mediaRecorderRef.current.stop();
+      } catch {
+        cleanupMediaRecorder();
+      }
+    }
     if (recognitionRef.current) {
       try {
         recognitionRef.current.stop();
@@ -183,14 +249,7 @@ export function SmartAssistantPanel({
     setIsListening(false);
   };
 
-  const handleMicToggle = () => {
-    setVoiceNotice(null);
-
-    if (isListening) {
-      stopListening();
-      return;
-    }
-
+  const startBrowserSpeechFallback = () => {
     const RecognitionCtor =
       typeof window !== "undefined"
         ? window.SpeechRecognition || window.webkitSpeechRecognition
@@ -209,7 +268,7 @@ export function SmartAssistantPanel({
       const recognition = new RecognitionCtor();
       recognition.continuous = false;
       recognition.interimResults = true;
-      recognition.lang = language;
+      recognition.lang = languageRef.current;
       finalTranscriptRef.current = "";
 
       recognition.onstart = () => {
@@ -268,6 +327,154 @@ export function SmartAssistantPanel({
         "Unable to start microphone right now. Please type your irrigation update below."
       );
       inputRef.current?.focus();
+    }
+  };
+
+  const handleMicToggle = async () => {
+    setVoiceNotice(null);
+
+    if (isListening) {
+      stopListening();
+      return;
+    }
+
+    if (isTranscribing || isSending) return;
+
+    const canRecord =
+      typeof navigator !== "undefined" &&
+      Boolean(navigator.mediaDevices?.getUserMedia) &&
+      typeof MediaRecorder !== "undefined";
+
+    if (!canRecord) {
+      startBrowserSpeechFallback();
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStreamRef.current = stream;
+      audioChunksRef.current = [];
+
+      const mimeType = getPreferredAudioMimeType();
+      const recorder = mimeType
+        ? new MediaRecorder(stream, { mimeType })
+        : new MediaRecorder(stream);
+
+      mediaRecorderRef.current = recorder;
+
+      recorder.ondataavailable = (event) => {
+        if (event.data && event.data.size > 0) {
+          audioChunksRef.current.push(event.data);
+        }
+      };
+
+      recorder.onerror = () => {
+        cleanupMediaRecorder();
+        setIsListening(false);
+        setRecordingSeconds(0);
+        setVoiceNotice("Voice recording encountered a microphone issue. Please try again or type below.");
+      };
+
+      recorder.onstop = async () => {
+        const chunks = audioChunksRef.current;
+        const activeMime = recorder.mimeType || mimeType || "audio/webm";
+        cleanupMediaRecorder();
+        setIsListening(false);
+        setRecordingSeconds(0);
+
+        if (chunks.length === 0) {
+          setVoiceNotice("No audio captured. Tap the mic and speak clearly.");
+          return;
+        }
+
+        const audioBlob = new Blob(chunks, { type: activeMime });
+        if (audioBlob.size < 250) {
+          setVoiceNotice("Recording was too short. Please hold or speak a bit longer.");
+          return;
+        }
+
+        setIsTranscribing(true);
+        try {
+          const formData = new FormData();
+          const ext = activeMime.includes("mp4")
+            ? "m4a"
+            : activeMime.includes("ogg")
+            ? "ogg"
+            : "webm";
+          formData.append("audio", audioBlob, `voice-note.${ext}`);
+          formData.append("language", languageRef.current);
+
+          const res = await fetch("/api/transcribe", {
+            method: "POST",
+            body: formData,
+          });
+          const data = (await res.json()) as {
+            transcript?: string;
+            notice?: string;
+            error?: string;
+          };
+
+          if (res.status === 503) {
+            // Cloud transcription not configured on this environment: offer browser speech or typing
+            setVoiceNotice(
+              "Cloud voice transcription is not active here. Switching to standard browser speech or typing."
+            );
+            return;
+          }
+
+          if (!res.ok) {
+            setVoiceNotice(
+              data.error || "Could not transcribe voice note. Please try again or type below."
+            );
+            return;
+          }
+
+          const transcript = (data.transcript || "").trim();
+          if (!transcript) {
+            setVoiceNotice(
+              data.notice || "No clear speech detected. Tap the mic to try again or type below."
+            );
+            return;
+          }
+
+          setInputValue("");
+          await onSendRef.current(transcript);
+        } catch {
+          setVoiceNotice("Unable to process voice note right now. Please try again or type below.");
+        } finally {
+          setIsTranscribing(false);
+        }
+      };
+
+      setRecordingSeconds(0);
+      setInterimTranscript("");
+      setIsListening(true);
+      recorder.start(250);
+
+      recordingTimerRef.current = setInterval(() => {
+        setRecordingSeconds((s) => s + 1);
+      }, 1000);
+
+      autoStopTimerRef.current = setTimeout(() => {
+        if (mediaRecorderRef.current && mediaRecorderRef.current.state === "recording") {
+          stopListening();
+        }
+      }, 30000);
+    } catch (err) {
+      cleanupMediaRecorder();
+      setIsListening(false);
+      const errName = err instanceof Error ? err.name : "";
+      if (errName === "NotAllowedError" || errName === "PermissionDeniedError") {
+        setVoiceNotice(
+          "Microphone permission was declined. Please allow microphone access in browser settings or type below."
+        );
+      } else if (errName === "NotFoundError" || errName === "DevicesNotFoundError") {
+        setVoiceNotice(
+          "No microphone was detected on this device. Please type or upload your log below."
+        );
+      } else {
+        startBrowserSpeechFallback();
+      }
     }
   };
 
@@ -331,7 +538,12 @@ export function SmartAssistantPanel({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = inputValue.trim();
-    if ((!trimmed && pendingAttachments.length === 0) || isSending || isParsingUpload) {
+    if (
+      (!trimmed && pendingAttachments.length === 0) ||
+      isSending ||
+      isTranscribing ||
+      isParsingUpload
+    ) {
       return;
     }
 
@@ -346,7 +558,7 @@ export function SmartAssistantPanel({
   };
 
   const handleChipClick = async (chipText: string) => {
-    if (isSending) return;
+    if (isSending || isTranscribing) return;
     setVoiceNotice(null);
     await onSendMessage(chipText);
   };
@@ -584,11 +796,15 @@ export function SmartAssistantPanel({
           );
         })}
 
-        {isSending && (
+        {(isTranscribing || isSending) && (
           <div className="flex items-start">
             <div className="inline-flex items-center gap-2 rounded-full border border-hairline bg-surface px-4 py-2 text-xs font-medium text-slate-muted shadow-xs">
               <Loader2 className="h-3.5 w-3.5 animate-spin text-olive" />
-              <span>Analyzing request with Live Cloud Logbook...</span>
+              <span>
+                {isTranscribing
+                  ? "Transcribing voice note..."
+                  : "Analyzing request with Live Cloud Logbook..."}
+              </span>
             </div>
           </div>
         )}
@@ -598,7 +814,7 @@ export function SmartAssistantPanel({
       <div className="border-t border-hairline bg-surface p-3.5">
         {/* Listening Status Indicator */}
         {isListening && (
-          <div className="mb-2.5 flex items-center justify-between gap-2 rounded-[16px] bg-pill/75 px-3.5 py-2">
+          <div className="mb-2.5 flex items-center justify-between gap-2 rounded-[16px] bg-pill/85 px-3.5 py-2">
             <div className="flex min-w-0 items-center gap-2.5">
               <span className="relative flex h-2.5 w-2.5 shrink-0">
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-terracotta opacity-75" />
@@ -606,10 +822,13 @@ export function SmartAssistantPanel({
               </span>
               <div className="min-w-0">
                 <p className="text-xs font-semibold text-[#2c3a10]">
-                  Listening ({language === "hi-IN" ? "Hindi-Hinglish" : "English (India)"})
+                  Listening ({language === "hi-IN" ? "Hindi-Hinglish" : "English (India)"}) ·{" "}
+                  <span className="font-mono">
+                    {formatRecordingSeconds(recordingSeconds)}
+                  </span>
                 </p>
                 <p className="truncate text-[11px] text-slate-muted">
-                  {interimTranscript || "Speak clearly into your microphone..."}
+                  {interimTranscript || "Speak clearly, then tap the stop button to send..."}
                 </p>
               </div>
             </div>
@@ -686,7 +905,7 @@ export function SmartAssistantPanel({
             <button
               key={chip}
               type="button"
-              disabled={isSending}
+              disabled={isSending || isTranscribing}
               onClick={() => void handleChipClick(chip)}
               className="shrink-0 rounded-full border border-hairline bg-paper px-3 py-1.5 text-[11px] font-medium text-[#2c3a10] transition-colors hover:border-lime hover:bg-pill disabled:opacity-50"
             >
@@ -713,20 +932,20 @@ export function SmartAssistantPanel({
         <form onSubmit={(e) => void handleSubmit(e)} className="flex items-center gap-2">
           <button
             type="button"
-            onClick={handleMicToggle}
-            disabled={isSending}
+            onClick={() => void handleMicToggle()}
+            disabled={isSending || isTranscribing}
             aria-label={isListening ? "Stop voice input" : "Start voice input"}
             title={
-              !speechSupported
+              !voiceSupported
                 ? "Voice input unavailable in this browser"
                 : isListening
-                ? "Tap to stop listening"
+                ? "Tap to stop and transcribe"
                 : "Tap to speak update"
             }
             className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-all sm:h-12 sm:w-12 ${
               isListening
                 ? "bg-terracotta text-white shadow-sm"
-                : speechSupported
+                : voiceSupported
                 ? "bg-olive text-[#f3f8e4] shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_2px_6px_rgba(60,80,10,0.25)] hover:bg-olive-dark"
                 : "border border-hairline bg-paper text-slate-muted"
             } disabled:opacity-60`}
@@ -734,7 +953,9 @@ export function SmartAssistantPanel({
             {isListening && (
               <span className="absolute -inset-1 animate-ping rounded-full border border-terracotta/50" />
             )}
-            {isListening ? (
+            {isTranscribing ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : isListening ? (
               <Square className="h-4 w-4 fill-current" />
             ) : (
               <Mic className="h-5 w-5" />
@@ -744,7 +965,7 @@ export function SmartAssistantPanel({
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            disabled={isSending || isParsingUpload}
+            disabled={isSending || isTranscribing || isParsingUpload}
             aria-label="Upload photo or file"
             title="Upload gauge photo, log sheet (.xlsx/.csv), or text note"
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-hairline bg-paper text-olive transition-colors hover:border-lime hover:bg-pill disabled:opacity-50 sm:h-12 sm:w-12"
@@ -763,7 +984,7 @@ export function SmartAssistantPanel({
             onChange={(e) => setInputValue(e.target.value)}
             onPaste={handlePaste}
             placeholder="Speak, upload photo/sheet, or type..."
-            disabled={isSending}
+            disabled={isSending || isTranscribing}
             className="h-11 min-w-0 flex-1 rounded-full border border-hairline bg-paper px-4 text-sm text-ink placeholder:text-slate-muted/75 focus:border-olive focus:bg-surface focus:outline-none disabled:opacity-60 sm:h-12"
           />
 
@@ -771,6 +992,7 @@ export function SmartAssistantPanel({
             type="submit"
             disabled={
               isSending ||
+              isTranscribing ||
               isParsingUpload ||
               (!inputValue.trim() && pendingAttachments.length === 0)
             }
